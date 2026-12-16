@@ -88,6 +88,22 @@ PAGE_OPTIONS = [
     "Managerial Insights",
 ]
 
+STEP_NAV_LABELS = {
+    "Career Path Clustering": "1 · Why Staff Leave",
+    "Promotion Gap Monitor": "2 · Promotion Delays",
+    "Retention Opportunity": "3 · Who to Retain",
+    "Managerial Insights": "4 · Manager & Teams",
+}
+
+CLUSTER_DESCRIPTIONS = {
+    "Early-Tenure Explorers": "Newer hires (~<1 yr tenure) experiencing onboarding turnover risk",
+    "Promotion-Stalled Stagnation": "Mid-tenure staff waiting years without promotion despite loyalty",
+    "Steady Contributors": "Balanced tenure, recent progression, and healthy manager continuity",
+    "Long-Tenure Senior Veterans": "Senior company veterans with high experience and low exit rates",
+    "Fast-Track Risers": "High-level staff advancing quickly with active training",
+    "High-Risk Stagnation": "Stalled career progression paired with elevated exit risk",
+}
+
 DRIVER_LABELS = {
     "OverTime_Yes": "Frequent Overtime (Yes)",
     "OverTime_No": "No Overtime",
@@ -195,6 +211,34 @@ def inject_design_system() -> None:
             background-color: {SURFACE_SUBTLE} !important;
             border-color: {BRAND_INDIGO} !important;
             color: {BRAND_INDIGO_TEXT} !important;
+        }}
+        .stButton > button[kind="primary"],
+        .stButton > button[data-testid="baseButton-primary"] {{
+            background-color: {BRAND_INDIGO} !important;
+            border-color: {BRAND_INDIGO} !important;
+            color: #FFFFFF !important;
+            font-weight: 600 !important;
+        }}
+        .stButton > button[kind="primary"]:hover,
+        .stButton > button[data-testid="baseButton-primary"]:hover {{
+            background-color: {BRAND_INDIGO_TEXT} !important;
+            border-color: {BRAND_INDIGO_TEXT} !important;
+            color: #FFFFFF !important;
+        }}
+
+        /* Subtle chart takeaway caption */
+        .hr-takeaway {{
+            background-color: {SURFACE_SUBTLE};
+            border-radius: 8px;
+            padding: 0.52rem 0.8rem;
+            font-size: 0.82rem;
+            color: {TEXT_SECONDARY};
+            margin-top: -0.25rem;
+            margin-bottom: 0.95rem;
+            line-height: 1.42;
+        }}
+        .hr-takeaway strong {{
+            color: {TEXT_PRIMARY};
         }}
 
         /* Expander polish */
@@ -496,6 +540,63 @@ def render_page_header(title: str, description: str, scope_label: str) -> None:
     )
 
 
+def _set_nav_page(target: str) -> None:
+    st.session_state["nav_page"] = target
+
+
+def render_top_workflow_bar(current_page: str) -> None:
+    """Render 4-step clickable workspace switcher synced with the sidebar."""
+    cols = st.columns(4)
+    for col, opt in zip(cols, PAGE_OPTIONS):
+        with col:
+            st.button(
+                STEP_NAV_LABELS[opt],
+                key=f"top_nav_{opt}",
+                type="primary" if opt == current_page else "secondary",
+                on_click=_set_nav_page,
+                args=(opt,),
+                width="stretch",
+            )
+
+
+def render_chart_takeaway(text: str) -> None:
+    """Render plain-English 1-line summary beneath a visualization."""
+    st.markdown(
+        f'<div class="hr-takeaway"><strong>Takeaway:</strong> {text}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def render_next_step_footer(current_page: str) -> None:
+    """Render previous/next guided step buttons at the bottom of each view."""
+    idx = PAGE_OPTIONS.index(current_page)
+    st.divider()
+    c_prev, c_mid, c_next = st.columns([1.1, 1.8, 1.1])
+    with c_prev:
+        if idx > 0:
+            prev_p = PAGE_OPTIONS[idx - 1]
+            st.button(
+                f"← Back: {STEP_NAV_LABELS[prev_p]}",
+                key=f"foot_prev_{current_page}",
+                on_click=_set_nav_page,
+                args=(prev_p,),
+                width="stretch",
+            )
+    with c_mid:
+        st.caption(f"Step {idx + 1} of {len(PAGE_OPTIONS)} · All charts and tables respond live to sidebar filters.")
+    with c_next:
+        if idx < len(PAGE_OPTIONS) - 1:
+            next_p = PAGE_OPTIONS[idx + 1]
+            st.button(
+                f"Next: {STEP_NAV_LABELS[next_p]} →",
+                key=f"foot_next_{current_page}",
+                type="primary",
+                on_click=_set_nav_page,
+                args=(next_p,),
+                width="stretch",
+            )
+
+
 def style_plotly(
     fig: go.Figure,
     *,
@@ -584,6 +685,7 @@ def _reset_filter_state() -> None:
         "flt_risk_cutoff",
         "p1_search",
         "p2_search",
+        "p2_action_filter",
     ):
         st.session_state.pop(key, None)
 
@@ -602,10 +704,12 @@ def render_sidebar_source_and_nav() -> tuple[pd.DataFrame | None, dict[str, Any]
         )
 
         st.markdown('<div class="hr-rail-label">Workspace Views</div>', unsafe_allow_html=True)
+        if "nav_page" not in st.session_state:
+            st.session_state["nav_page"] = PAGE_OPTIONS[0]
         page = st.radio(
             "Workspace Views",
             options=PAGE_OPTIONS,
-            index=0,
+            key="nav_page",
             label_visibility="collapsed",
         )
 
@@ -915,71 +1019,81 @@ def render_clustering_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
         )
         style_plotly(fig_seg, height=340, show_legend=False)
         st.plotly_chart(fig_seg, width="stretch", config=PLOTLY_CONFIG)
+        if not seg_df.empty:
+            top_seg = seg_df.sort_values("AttritionPct", ascending=False).iloc[0]
+            render_chart_takeaway(
+                f"<strong>{top_seg['ClusterName']}</strong> shows the highest turnover at "
+                f"<strong>{top_seg['AttritionPct']:.1f}%</strong> ({int(top_seg['Employees']):,} staff)."
+            )
 
     with col_right:
-        # Tenured Career Bottlenecks Comparison (Stayed vs Left)
-        if not tenured_df.empty:
-            plot_imp = tenured_df[tenured_df["Column"].isin(
-                ["PromotionGapRatio", "RoleStagnationIndex", "ManagerStability", "TrainingNeedScore"]
-            )].copy()
-            # Normalize to 0-100 scale cleanly for readable side-by-side HR bar comparison
-            plot_imp["ActiveDisplay"] = np.where(
-                plot_imp["Column"] == "TrainingNeedScore",
-                plot_imp["ActiveMean"],
-                plot_imp["ActiveMean"] * 100.0,
-            )
-            plot_imp["LeaverDisplay"] = np.where(
-                plot_imp["Column"] == "TrainingNeedScore",
-                plot_imp["LeaverMean"],
-                plot_imp["LeaverMean"] * 100.0,
-            )
-            name_map = {
-                "PromotionGapRatio": "Promotion Wait (%)",
-                "RoleStagnationIndex": "Role Stagnation (%)",
-                "ManagerStability": "Manager Continuity (%)",
-                "TrainingNeedScore": "Training Need (0-100)",
-            }
-            plot_imp["Metric"] = plot_imp["Column"].map(name_map)
+        # Tenured Career Bottlenecks Comparison (100% Uniform Percentage Scale)
+        tenured_sub = df[df["YearsAtCompany"] > 2]
+        if not tenured_sub.empty:
+            stayed_sub = tenured_sub[tenured_sub["Attrition"] == 0]
+            left_sub = tenured_sub[tenured_sub["Attrition"] == 1]
+
+            def _pct(frame: pd.DataFrame, col: str, is_ratio: bool) -> float:
+                if frame.empty:
+                    return 0.0
+                if is_ratio:
+                    return float(frame[col].mean()) * 100.0
+                return float((frame[col] == "High").mean()) * 100.0
+
+            sig_specs = [
+                ("Promotion Wait", "PromotionGapRatio", True),
+                ("Same-Role Time", "RoleStagnationIndex", True),
+                ("Same-Manager Time", "ManagerStability", True),
+                ("High Training Need", "TrainingNeedLevel", False),
+            ]
+            metrics_lbl = [s[0] for s in sig_specs]
+            stay_vals = [_pct(stayed_sub, c, r) for _, c, r in sig_specs]
+            left_vals = [_pct(left_sub, c, r) for _, c, r in sig_specs]
+
             fig_imp = go.Figure()
             fig_imp.add_trace(
                 go.Bar(
-                    name="Active Staff (Stayed)",
-                    x=plot_imp["Metric"],
-                    y=plot_imp["ActiveDisplay"],
+                    name="Stayed (Active)",
+                    x=metrics_lbl,
+                    y=stay_vals,
                     marker_color=HEALTH_TEAL,
-                    text=[f"{v:.1f}" for v in plot_imp["ActiveDisplay"]],
+                    text=[f"{v:.1f}%" for v in stay_vals],
                     textposition="outside",
                 )
             )
             fig_imp.add_trace(
                 go.Bar(
-                    name="Departed Staff (Left)",
-                    x=plot_imp["Metric"],
-                    y=plot_imp["LeaverDisplay"],
+                    name="Departed (Left)",
+                    x=metrics_lbl,
+                    y=left_vals,
                     marker_color=ALERT_ROSE,
-                    text=[f"{v:.1f}" for v in plot_imp["LeaverDisplay"]],
+                    text=[f"{v:.1f}%" for v in left_vals],
                     textposition="outside",
                 )
             )
-            max_y = max(
-                20.0,
-                float(max(plot_imp["ActiveDisplay"].max(), plot_imp["LeaverDisplay"].max())) * 1.22,
-            )
+            max_y = max(25.0, max(stay_vals + left_vals) * 1.24)
             fig_imp.update_layout(
-                title="Tenured Staff (>2 yrs): Stayed vs Left by Career Signal",
+                title="Tenured Staff (>2 yrs): Stayed vs Left (%)",
                 barmode="group",
                 xaxis_title="",
-                yaxis=dict(title="Average Score / Share (%)", range=[0, max_y]),
+                yaxis=dict(title="Percentage (%)", range=[0, max_y]),
             )
             style_plotly(fig_imp, height=340, show_legend=True)
             st.plotly_chart(fig_imp, width="stretch", config=PLOTLY_CONFIG)
+            if left_sub.empty:
+                render_chart_takeaway("Zero departed employees with >2 yrs tenure match the active filters.")
+            else:
+                render_chart_takeaway(
+                    f"Among staff with >2 yrs tenure, leavers waited <strong>{left_vals[0]:.1f}%</strong> of tenure "
+                    f"since promotion vs <strong>{stay_vals[0]:.1f}%</strong> for colleagues who stayed."
+                )
         else:
             st.info("No tenured (>2 years) records match the current sidebar filters.")
 
     # Segment Profiles Summary Table
     st.markdown('<div class="hr-section-title">Career Segment Profiles Summary</div>', unsafe_allow_html=True)
     st.markdown(
-        '<div class="hr-section-sub">Averages across each employee segment within the active filters</div>',
+        '<div class="hr-section-sub">Understand what each employee segment looks like and where turnover concentrates</div>',
         unsafe_allow_html=True,
     )
     prof_tbl = (
@@ -998,6 +1112,9 @@ def render_clustering_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
         .reset_index()
         .sort_values("AttritionPct", ascending=False)
     )
+    prof_tbl["Typical Profile"] = prof_tbl["ClusterName"].map(
+        lambda x: CLUSTER_DESCRIPTIONS.get(x, "Distinct workforce career pattern")
+    )
     prof_tbl = prof_tbl.rename(
         columns={
             "ClusterName": "Career Segment",
@@ -1012,9 +1129,32 @@ def render_clustering_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
         }
     )
     for c in prof_tbl.columns:
-        if c not in ("Career Segment", "Employees"):
+        if c not in ("Career Segment", "Typical Profile", "Employees"):
             prof_tbl[c] = prof_tbl[c].round(1)
-    st.dataframe(prof_tbl, width="stretch", hide_index=True)
+    ordered_prof_cols = [
+        "Career Segment",
+        "Typical Profile",
+        "Employees",
+        "Turnover Rate (%)",
+        "Avg Promotion Wait (%)",
+        "Avg Tenure (Yrs)",
+        "Avg Yrs Since Promo",
+        "Avg Trainings/Yr",
+        "Avg Manager Continuity (%)",
+    ]
+    st.dataframe(
+        prof_tbl[ordered_prof_cols],
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Turnover Rate (%)": st.column_config.ProgressColumn(
+                "Turnover Rate (%)", min_value=0, max_value=100, format="%.1f%%"
+            ),
+            "Avg Promotion Wait (%)": st.column_config.ProgressColumn(
+                "Avg Promotion Wait (%)", min_value=0, max_value=100, format="%.1f%%"
+            ),
+        },
+    )
 
     # Cluster Explorer
     st.markdown('<div class="hr-section-title">Segment Employee Explorer</div>', unsafe_allow_html=True)
@@ -1072,7 +1212,17 @@ def render_clustering_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
     ]
     seg_display = seg_rows[show_cols].sort_values("PromotionGapScore", ascending=False).copy()
     seg_display["PromotionGapScore"] = seg_display["PromotionGapScore"].round(1)
-    st.dataframe(seg_display, width="stretch", hide_index=True, height=300)
+    st.dataframe(
+        seg_display,
+        width="stretch",
+        hide_index=True,
+        height=300,
+        column_config={
+            "PromotionGapScore": st.column_config.ProgressColumn(
+                "Promotion Gap Score", min_value=0, max_value=100, format="%.1f"
+            ),
+        },
+    )
 
     # Collapsible Model Diagnostics & Viva Metrics Drawer
     cinfo = meta["clustering"]
@@ -1219,7 +1369,14 @@ def render_promotion_gap_page(df: pd.DataFrame, gap_threshold: float, ds_name: s
                 cliponaxis=False,
             )
         )
-        fig_role.add_vline(x=gap_threshold, line_dash="dash", line_color=BRAND_INDIGO)
+        fig_role.add_vline(
+            x=gap_threshold,
+            line_dash="dash",
+            line_color=BRAND_INDIGO,
+            annotation_text=f"Cutoff: {gap_threshold:.0f}",
+            annotation_position="top right",
+            annotation_font=dict(size=11, color=BRAND_INDIGO_TEXT),
+        )
         fig_role.update_layout(
             title="Highest Promotion Gap Score by Role",
             xaxis=dict(title="Average Promotion Gap Score (0–100)", range=[0, 112]),
@@ -1227,6 +1384,12 @@ def render_promotion_gap_page(df: pd.DataFrame, gap_threshold: float, ds_name: s
         )
         style_plotly(fig_role, height=350, show_legend=False)
         st.plotly_chart(fig_role, width="stretch", config=PLOTLY_CONFIG)
+        if not role_df.empty:
+            r_top = role_df.iloc[0]
+            render_chart_takeaway(
+                f"<strong>{r_top['JobRole']}</strong> ({r_top['Department']}) leads backlog severity with avg score "
+                f"<strong>{r_top['AvgPromotionGapScore']:.1f}</strong> and <strong>{int(r_top['HighGapCount'])}</strong> high-gap staff."
+            )
 
     with col_r2:
         act_counts = (
@@ -1256,6 +1419,12 @@ def render_promotion_gap_page(df: pd.DataFrame, gap_threshold: float, ds_name: s
         )
         style_plotly(fig_act, height=350, show_legend=False)
         st.plotly_chart(fig_act, width="stretch", config=PLOTLY_CONFIG)
+        if not act_counts.empty:
+            a_top = act_counts.iloc[-1]
+            render_chart_takeaway(
+                f"Most frequent next step is <strong>{a_top['SuggestedAction']}</strong> "
+                f"({int(a_top['Employees']):,} staff — {int(a_top['Employees'])/max(1,len(df))*100:.1f}% of scope)."
+            )
 
     st.markdown('<div class="hr-section-title">Role-Level Promotion & Stagnation Table</div>', unsafe_allow_html=True)
     role_disp = role_df.copy()
@@ -1270,22 +1439,49 @@ def render_promotion_gap_page(df: pd.DataFrame, gap_threshold: float, ds_name: s
             "AttritionPct": "Turnover Rate (%)",
         }
     )
-    st.dataframe(role_disp, width="stretch", hide_index=True, height=250)
+    st.dataframe(
+        role_disp,
+        width="stretch",
+        hide_index=True,
+        height=250,
+        column_config={
+            "Avg Gap Score": st.column_config.ProgressColumn(
+                "Avg Gap Score", min_value=0, max_value=100, format="%.1f"
+            ),
+            "Turnover Rate (%)": st.column_config.ProgressColumn(
+                "Turnover Rate (%)", min_value=0, max_value=100, format="%.1f%%"
+            ),
+        },
+    )
 
     # High-Gap Employee Queue
     st.markdown(
         f'<div class="hr-section-title">Flagged High-Gap Employees (Score &ge; {gap_threshold:.0f})</div>',
         unsafe_allow_html=True,
     )
-    search_q = st.text_input(
-        "Filter Queue by Employee ID, Department, Role, or Suggested Action",
-        value="",
-        placeholder="Type Employee ID (e.g. 1362) or role name",
-        key="p2_search",
-    )
     queue_df = high_df if not high_df.empty else df.sort_values("PromotionGapScore", ascending=False).head(50)
     if high_df.empty:
         st.info(f"No employees exceed threshold {gap_threshold:.0f} under current filters; displaying top 50 highest scores instead.")
+
+    q_filt1, q_filt2 = st.columns([2.0, 1.1])
+    with q_filt1:
+        search_q = st.text_input(
+            "Filter Queue by Employee ID, Department, Role, or Action",
+            value="",
+            placeholder="Type Employee ID (e.g. 1362) or role name",
+            key="p2_search",
+        )
+    with q_filt2:
+        action_opts = ["All Actions"] + sorted(queue_df["SuggestedAction"].unique().tolist())
+        sel_action = st.selectbox(
+            "Filter by Recommended Action",
+            options=action_opts,
+            index=0,
+            key="p2_action_filter",
+        )
+
+    if sel_action != "All Actions":
+        queue_df = queue_df[queue_df["SuggestedAction"] == sel_action]
 
     if search_q.strip():
         q = search_q.strip().lower()
@@ -1312,7 +1508,17 @@ def render_promotion_gap_page(df: pd.DataFrame, gap_threshold: float, ds_name: s
     ]
     q_disp = queue_df[q_cols].sort_values("PromotionGapScore", ascending=False).copy()
     q_disp["PromotionGapScore"] = q_disp["PromotionGapScore"].round(1)
-    st.dataframe(q_disp, width="stretch", hide_index=True, height=320)
+    st.dataframe(
+        q_disp,
+        width="stretch",
+        hide_index=True,
+        height=320,
+        column_config={
+            "PromotionGapScore": st.column_config.ProgressColumn(
+                "Promotion Gap Score", min_value=0, max_value=100, format="%.1f"
+            ),
+        },
+    )
 
     with st.expander("How Promotion Gap Score & Suggested Actions Are Calculated (Viva Reference)", expanded=False):
         st.markdown(
@@ -1435,10 +1641,18 @@ def render_retention_page(df: pd.DataFrame, meta: dict[str, Any], gap_threshold:
             "Excluded: Low Engagement": CAUTION_AMBER,
             "Exited (Attrition=1)": BORDER_STRONG,
         }
+        status_labels = {
+            "Eligible Priority": "Priority Retainable",
+            "Excluded: Low Stagnation": "Skipped: Balanced Growth",
+            "Excluded: High Flight Risk": "Skipped: High Exit Risk",
+            "Excluded: Low Engagement": "Skipped: Low Engagement",
+            "Exited (Attrition=1)": "Already Departed",
+        }
+        status_counts["DisplayStatus"] = status_counts["Status"].map(lambda s: status_labels.get(s, s))
         fig_status = go.Figure()
         fig_status.add_trace(
             go.Bar(
-                y=status_counts["Status"],
+                y=status_counts["DisplayStatus"],
                 x=status_counts["Employees"],
                 orientation="h",
                 marker_color=[status_colors.get(s, BRAND_INDIGO) for s in status_counts["Status"]],
@@ -1449,12 +1663,16 @@ def render_retention_page(df: pd.DataFrame, meta: dict[str, Any], gap_threshold:
         )
         max_s = max(5, int(status_counts["Employees"].max())) if not status_counts.empty else 5
         fig_status.update_layout(
-            title="Workforce Retention Screening Breakdown",
-            xaxis=dict(title="Employees", range=[0, max_s * 1.32]),
+            title="How Priority Retainable Staff Are Screened",
+            xaxis=dict(title="Employees", range=[0, max_s * 1.34]),
             yaxis=dict(title=""),
         )
         style_plotly(fig_status, height=340, show_legend=False)
         st.plotly_chart(fig_status, width="stretch", config=PLOTLY_CONFIG)
+        render_chart_takeaway(
+            f"<strong>{len(elig_df):,}</strong> current employees ({elig_share_active:.1f}% of active staff) pass all gates: "
+            f"healthy engagement, exit risk &lt; {risk_cutoff:.2f}, and clear progression stagnation."
+        )
 
     with col_drivers:
         coef_list = meta["attrition_model"].get("career_driver_coefficients", [])
@@ -1473,18 +1691,29 @@ def render_retention_page(df: pd.DataFrame, meta: dict[str, Any], gap_threshold:
                     text=[f"{v:+.2f}" for v in top_c["Coefficient"]],
                     textposition="outside",
                     cliponaxis=False,
-                    hovertemplate="<b>%{y}</b><br>Standardized Weight: %{x:+.3f}<extra></extra>",
+                    hovertemplate="<b>%{y}</b><br>Model Influence: %{x:+.3f}<extra></extra>",
                 )
             )
             fig_drv.add_vline(x=0, line_color=BORDER_STRONG, line_width=1.2)
-            max_abs = max(0.5, float(top_c["AbsCoef"].max()) * 1.28)
+            max_abs = max(0.5, float(top_c["AbsCoef"].max()) * 1.30)
             fig_drv.update_layout(
-                title="Career Signals Driving Exit Risk (Red = Higher Risk, Teal = Protective)",
-                xaxis=dict(title="Model Weight (Standardized Log-Odds)", range=[-max_abs, max_abs]),
+                title="Top Factors Pushing Staff Out vs Keeping Them",
+                xaxis=dict(
+                    title="← Supports Retention  |  Increases Exit Risk →",
+                    range=[-max_abs, max_abs],
+                ),
                 yaxis=dict(title=""),
             )
             style_plotly(fig_drv, height=340, show_legend=False)
             st.plotly_chart(fig_drv, width="stretch", config=PLOTLY_CONFIG)
+            pos_row = top_c[top_c["Coefficient"] > 0].sort_values("Coefficient", ascending=False)
+            neg_row = top_c[top_c["Coefficient"] < 0].sort_values("Coefficient", ascending=True)
+            pos_txt = pos_row.iloc[0]["DisplayLabel"] if not pos_row.empty else "Overtime / Promotion Delay"
+            neg_txt = neg_row.iloc[0]["DisplayLabel"] if not neg_row.empty else "Training / Tenure"
+            render_chart_takeaway(
+                f"<strong>{pos_txt}</strong> raises turnover pressure most strongly, while "
+                f"<strong>{neg_txt}</strong> is the top protective factor."
+            )
         else:
             st.info("Driver weights unavailable when dataset has only a single attrition class.")
 
@@ -1541,7 +1770,23 @@ def render_retention_page(df: pd.DataFrame, meta: dict[str, Any], gap_threshold:
             "EngagementAvg": "Engagement (1-4)",
         }
     )
-    st.dataframe(tbl_view, width="stretch", hide_index=True, height=300)
+    st.dataframe(
+        tbl_view,
+        width="stretch",
+        hide_index=True,
+        height=300,
+        column_config={
+            "Opportunity Score": st.column_config.ProgressColumn(
+                "Opportunity Score", min_value=0, max_value=100, format="%.1f"
+            ),
+            "PromotionGapScore": st.column_config.ProgressColumn(
+                "Promotion Gap Score", min_value=0, max_value=100, format="%.1f"
+            ),
+            "Flight Risk (%)": st.column_config.ProgressColumn(
+                "Flight Risk (%)", min_value=0, max_value=100, format="%.1f%%"
+            ),
+        },
+    )
 
     # Employee Action Card Inspector
     st.markdown('<div class="hr-section-title">Individual Retention Action Card</div>', unsafe_allow_html=True)
@@ -1677,72 +1922,68 @@ def render_managerial_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
         unsafe_allow_html=True,
     )
 
-    col_growth, col_imp = st.columns([1.35, 1.0])
+    # Crisp Side-by-Side Single-Metric Manager Tenure Charts (Zero Dual-Axis Confusion)
+    bands = growth_df["ManagerTenureBand"].astype(str).tolist()
+    col_g1, col_g2 = st.columns(2)
 
-    with col_growth:
-        # Clean 2-Row Stacked Subplots (NO overlapping 3rd Y-axis!)
-        bands = growth_df["ManagerTenureBand"].astype(str).tolist()
-        fig_growth = make_subplots(
-            rows=2,
-            cols=1,
-            shared_xaxes=True,
-            vertical_spacing=0.14,
-            subplot_titles=(
-                "Career Progression Delay by Manager Tenure Band",
-                "Turnover Rate (%) vs Job Level Across Manager Tenure",
-            ),
-            specs=[[{}], [{"secondary_y": True}]],
-        )
-        fig_growth.add_trace(
+    with col_g1:
+        attr_vals = (growth_df["AttritionRate"] * 100.0).tolist()
+        fig_m_attr = go.Figure()
+        fig_m_attr.add_trace(
             go.Bar(
-                name="Avg Years Since Promotion",
                 x=bands,
-                y=growth_df["AvgYearsSinceLastPromotion"],
+                y=attr_vals,
+                marker_color=[ALERT_ROSE if v >= 20.0 else (CAUTION_AMBER if v >= 13.0 else HEALTH_TEAL) for v in attr_vals],
+                text=[f"{v:.1f}%" for v in attr_vals],
+                textposition="outside",
+                cliponaxis=False,
+            )
+        )
+        max_attr_y = max(15.0, max(attr_vals) * 1.25) if attr_vals else 15.0
+        fig_m_attr.update_layout(
+            title="Turnover Rate (%) by Years With Manager",
+            xaxis_title="Years With Current Manager",
+            yaxis=dict(title="Turnover Rate (%)", range=[0, max_attr_y]),
+        )
+        style_plotly(fig_m_attr, height=320, show_legend=False)
+        st.plotly_chart(fig_m_attr, width="stretch", config=PLOTLY_CONFIG)
+        if attr_vals:
+            render_chart_takeaway(
+                f"Turnover peaks during onboarding (<strong>{bands[0]}</strong>: <strong>{attr_vals[0]:.1f}%</strong>) "
+                f"and declines to <strong>{attr_vals[-1]:.1f}%</strong> at <strong>{bands[-1]}</strong>."
+            )
+
+    with col_g2:
+        prom_vals = growth_df["AvgYearsSinceLastPromotion"].tolist()
+        fig_m_prom = go.Figure()
+        fig_m_prom.add_trace(
+            go.Bar(
+                x=bands,
+                y=prom_vals,
                 marker_color=BRAND_INDIGO,
-                text=[f"{v:.1f}y" for v in growth_df["AvgYearsSinceLastPromotion"]],
+                text=[f"{v:.1f} yrs" for v in prom_vals],
                 textposition="outside",
-            ),
-            row=1,
-            col=1,
+                cliponaxis=False,
+            )
         )
-        fig_growth.add_trace(
-            go.Bar(
-                name="Turnover Rate (%)",
-                x=bands,
-                y=growth_df["AttritionRate"] * 100.0,
-                marker_color=ALERT_ROSE,
-                text=[f"{v*100:.1f}%" for v in growth_df["AttritionRate"]],
-                textposition="outside",
-            ),
-            row=2,
-            col=1,
-            secondary_y=False,
+        max_prom_y = max(3.0, max(prom_vals) * 1.25) if prom_vals else 3.0
+        fig_m_prom.update_layout(
+            title="Average Years Since Last Promotion by Manager Tenure",
+            xaxis_title="Years With Current Manager",
+            yaxis=dict(title="Avg Years Without Promotion", range=[0, max_prom_y]),
         )
-        fig_growth.add_trace(
-            go.Scatter(
-                name="Avg Job Level",
-                x=bands,
-                y=growth_df["AvgJobLevel"],
-                mode="lines+markers",
-                line=dict(color=HEALTH_TEAL, width=2.6),
-                marker=dict(size=8),
-            ),
-            row=2,
-            col=1,
-            secondary_y=True,
-        )
-        max_prom_y = max(3.0, float(growth_df["AvgYearsSinceLastPromotion"].max()) * 1.28) if not growth_df.empty else 3.0
-        max_attr_y = max(15.0, float((growth_df["AttritionRate"] * 100.0).max()) * 1.30) if not growth_df.empty else 15.0
-        max_lvl_y = max(3.2, float(growth_df["AvgJobLevel"].max()) * 1.25) if not growth_df.empty else 3.2
-        fig_growth.update_yaxes(title_text="Years", range=[0, max_prom_y], row=1, col=1)
-        fig_growth.update_yaxes(title_text="Turnover %", range=[0, max_attr_y], row=2, col=1, secondary_y=False)
-        fig_growth.update_yaxes(title_text="Job Level", range=[0.8, max_lvl_y], showgrid=False, row=2, col=1, secondary_y=True)
-        fig_growth.update_layout(title="Manager Tenure vs Promotion Delay, Turnover & Level")
-        style_plotly(fig_growth, height=430, show_legend=True, bottom_margin=78)
-        st.plotly_chart(fig_growth, width="stretch", config=PLOTLY_CONFIG)
+        style_plotly(fig_m_prom, height=320, show_legend=False)
+        st.plotly_chart(fig_m_prom, width="stretch", config=PLOTLY_CONFIG)
+        if prom_vals:
+            render_chart_takeaway(
+                f"Wait since promotion rises from <strong>{prom_vals[0]:.1f} yrs</strong> ({bands[0]}) "
+                f"to <strong>{prom_vals[-1]:.1f} yrs</strong> under managers for <strong>{bands[-1]}</strong>."
+            )
 
-    with col_imp:
-        # Manager Stability Impact Bar Breakdown + Tier Summary
+    col_sig, col_tier = st.columns([1.2, 1.0])
+
+    with col_sig:
+        # Manager Stability Impact Bar Breakdown
         imp_df = (
             df.groupby("ManagerStabilityImpact", observed=False)
             .agg(
@@ -1776,9 +2017,15 @@ def render_managerial_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
             xaxis=dict(title="Employees", range=[0, max_imp * 1.35]),
             yaxis=dict(title=""),
         )
-        style_plotly(fig_imp, height=250, show_legend=False, bottom_margin=44)
+        style_plotly(fig_imp, height=265, show_legend=False, bottom_margin=44)
         st.plotly_chart(fig_imp, width="stretch", config=PLOTLY_CONFIG)
 
+    with col_tier:
+        st.markdown('<div class="hr-section-title">Continuity Tiers Summary</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="hr-section-sub">Turnover vs stagnation across manager stability bands</div>',
+            unsafe_allow_html=True,
+        )
         if not tier_df.empty:
             t_disp = tier_df[["ManagerStabilityTier", "Employees", "AttritionRate", "AvgPromotionGapRatio", "AvgRoleStagnationIndex"]].copy()
             t_disp["AttritionRate"] = (t_disp["AttritionRate"] * 100.0).round(1)
@@ -1792,10 +2039,22 @@ def render_managerial_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
                     "AvgRoleStagnationIndex": "Role Stag %",
                 }
             )
-            st.dataframe(t_disp, width="stretch", hide_index=True, height=160)
+            st.dataframe(
+                t_disp,
+                width="stretch",
+                hide_index=True,
+                height=190,
+                column_config={
+                    "Turnover %": st.column_config.ProgressColumn(
+                        "Turnover %", min_value=0, max_value=100, format="%.1f%%"
+                    ),
+                },
+            )
 
     # Team Signals Scatter + Team Breakdown Table
     if not team_df.empty:
+        avg_mgr_stab = float(team_df["AvgManagerStability"].mean()) * 100.0
+        avg_prom_gap = float(team_df["AvgPromotionGapRatio"].mean()) * 100.0
         fig_team = px.scatter(
             team_df,
             x=team_df["AvgManagerStability"] * 100.0,
@@ -1806,13 +2065,20 @@ def render_managerial_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
             color_continuous_scale=[[0.0, HEALTH_TEAL], [0.5, CAUTION_AMBER], [1.0, ALERT_ROSE]],
             title=f"Team Map ({len(team_df)} Teams): Manager Continuity vs Promotion Wait",
         )
+        fig_team.add_vline(x=avg_mgr_stab, line_dash="dot", line_color=BORDER_STRONG)
+        fig_team.add_hline(y=avg_prom_gap, line_dash="dot", line_color=BORDER_STRONG)
         fig_team.update_layout(
-            xaxis_title="Avg Manager Continuity (%)",
+            xaxis_title="Avg Manager Continuity (%)  [dashed = team average]",
             yaxis_title="Avg Promotion Wait (%)",
             coloraxis_colorbar=dict(title="Turnover %"),
         )
         style_plotly(fig_team, height=340, show_legend=False)
         st.plotly_chart(fig_team, width="stretch", config=PLOTLY_CONFIG)
+        worst_team = team_df.sort_values("AttritionRate", ascending=False).iloc[0]
+        render_chart_takeaway(
+            f"Top-right quadrant teams face long waits even under steady managers; "
+            f"<strong>{worst_team['Team']}</strong> has the highest team turnover at <strong>{worst_team['AttritionRate']*100:.1f}%</strong>."
+        )
 
         st.markdown(f'<div class="hr-section-title">Team-Level Breakdown ({team_def})</div>', unsafe_allow_html=True)
         team_disp = team_df.copy()
@@ -1848,6 +2114,8 @@ def main() -> None:
     filtered_df, gap_threshold = apply_sidebar_filters(df)
     render_sidebar_reports(df, meta)
 
+    render_top_workflow_bar(page)
+
     if filtered_df.empty:
         st.warning("No employees match the current sidebar filters. Reset or widen filters to inspect cohorts.")
         return
@@ -1860,6 +2128,8 @@ def main() -> None:
         render_retention_page(filtered_df, meta, gap_threshold, total_n)
     else:
         render_managerial_page(filtered_df, meta, total_n)
+
+    render_next_step_footer(page)
 
 
 if __name__ == "__main__":

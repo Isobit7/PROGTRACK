@@ -29,10 +29,15 @@ def test_streamlit_all_pages_and_controls() -> None:
     at.main.text_input[0].set_value("").run()
     assert not at.exception
 
-    # Page 2: Promotion Gap Monitor + Role Table + Search + Slider re-thresholding
+    # Page 2: Promotion Gap Monitor + Role Table + Search + Action Filter + Slider re-thresholding
     at.sidebar.radio[0].set_value("Promotion Gap Monitor").run()
     assert not at.exception
     assert len(at.main.dataframe) >= 2  # Role-Level Stagnation + High-Gap Employees
+    if len(at.main.selectbox) >= 1 and "Promotion Review" in at.main.selectbox[0].options:
+        at.main.selectbox[0].set_value("Promotion Review").run()
+        assert not at.exception
+        at.main.selectbox[0].set_value("All Actions").run()
+        assert not at.exception
     at.main.text_input[0].set_value("1362").run()
     assert not at.exception
     at.main.text_input[0].set_value("").run()
@@ -40,8 +45,12 @@ def test_streamlit_all_pages_and_controls() -> None:
     assert not at.exception
     at.sidebar.slider[0].set_value(65).run()
 
-    # Page 3: Retention Opportunity + Risk Cutoff Slider + Checkbox + Employee Inspector + CSV exports
-    at.sidebar.radio[0].set_value("Retention Opportunity").run()
+    # Verify top workflow navigation button also switches views cleanly
+    step3_btns = [b for b in at.main.button if b.label == "3 · Who to Retain"]
+    assert len(step3_btns) == 1
+    step3_btns[0].click().run()
+    assert not at.exception
+    assert at.sidebar.radio[0].value == "Retention Opportunity"
     assert not at.exception
     assert len(at.checkbox) == 1
     assert len(at.main.slider) >= 1
