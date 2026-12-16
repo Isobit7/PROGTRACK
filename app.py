@@ -1317,13 +1317,13 @@ def render_promotion_gap_page(df: pd.DataFrame, gap_threshold: float, ds_name: s
     with st.expander("How Promotion Gap Score & Suggested Actions Are Calculated (Viva Reference)", expanded=False):
         st.markdown(
             f"""
-            - **Promotion Gap Score (0–100):** `100 × (0.40 × MinMax(PromotionGapRatio) + 0.30 × MinMax(RoleStagnationIndex) + 0.20 × ClusterStagnationWeight + 0.10 × (TrainingNeedScore / 100))`
+            - **Promotion Gap Score (0–100):** `100 × (0.40 × clip(PromotionGapRatio, 0, 1) + 0.25 × clip(RoleStagnationIndex, 0, 1) + 0.15 × (1 - clip(TrainingIntensity / 2, 0, 1)) + 0.20 × ClusterStagnationWeight)`
             - **Tiers:** Low (`< 35`), Medium (`35 to < {gap_threshold:.0f}`), High (`>= {gap_threshold:.0f}`).
-            - **Readable Action Rules (priority order):**
-              1. **Manager Check-in:** Early-tenure vulnerability or low manager stability (`< 0.25`) with elevated flight risk or transition gap.
-              2. **Training:** High Training Need score (`>= 60`) with `<= 1` training session last year.
-              3. **Promotion Review:** High Promotion Gap (`>= {gap_threshold:.0f}`) with `YearsSinceLastPromotion >= 2`.
-              4. **Role Rotation:** Prolonged seat stagnation (`RoleStagnationIndex >= 0.70` and `YearsInCurrentRole >= 3`).
+            - **Readable Action Rules (exact evaluation order):**
+              1. **Promotion Review:** High Promotion Gap (`>= {gap_threshold:.0f}`) with `YearsSinceLastPromotion >= 3` and `PerformanceRating >= 3`, OR `PromotionGapRatio >= 0.55` with `YearsSinceLastPromotion >= 2`.
+              2. **Role Rotation:** Prolonged seat stagnation (`RoleStagnationIndex >= 0.65` with `YearsInCurrentRole >= 3`), OR High Promotion Gap (`>= {gap_threshold:.0f}`) with `RoleStagnationIndex >= 0.50`.
+              3. **Manager Check-in:** Low manager stability (`< 0.25` at `>= 1` yr tenure), `YearsWithCurrManager <= 1` with `RelationshipSatisfaction <= 2`, OR `ManagerStability < 0.40` with `PromotionGapScore >= 50`.
+              4. **Training:** High Training Need (`High`), `<= 1` session last year, OR `PromotionGapScore >= 45`.
               5. **Maintain Current Path:** Progression and continuity currently balanced.
             """
         )
@@ -1593,6 +1593,7 @@ def render_retention_page(df: pd.DataFrame, meta: dict[str, Any], gap_threshold:
     lr = meta["attrition_model"]
     cm = lr["confusion_matrix"]
     with st.expander("Flight-Risk Filter & Retention Formula (Model Validation & Viva Metrics)", expanded=False):
+        st_floor = max(35.0, float(gap_threshold) - 20.0)
         st.markdown(
             f"""
             - **Out-of-Fold Flight-Risk Filter (Stratified {lr['n_splits_used']}-Fold Logistic Regression):**
@@ -1600,8 +1601,9 @@ def render_retention_page(df: pd.DataFrame, meta: dict[str, Any], gap_threshold:
               Precision = `{lr['precision_all']:.4f}`, Recall = `{lr['recall_all']:.4f}`.
               Confusion Matrix (TN/FP/FN/TP): `{cm['tn']} / {cm['fp']} / {cm['fn']} / {cm['tp']}`.
               *(Used strictly to separate still-retainable active staff from imminent departures — never as a standalone black-box score.)*
-            - **Retention Opportunity Index (0–100):** `100 × (0.45 × StagnationSignal + 0.30 × (1 - AttritionRisk) + 0.25 × EngagementNorm)`
-              for employees satisfying `Attrition == 0`, `AttritionRisk < {risk_cutoff:.2f}`, `EngagementAvg >= 2.0`, and meaningful stagnation (`PromotionGapScore >= 45` or `>= {gap_threshold:.0f}`).
+            - **Retention Opportunity Index (0–100):** `100 × (0.30 × (1 - AttritionRisk) + 0.30 × EngagementNorm + 0.40 × StagnationSignal)`,
+              where `StagnationSignal = 0.40 × clip(PromotionGapRatio, 0, 1) + 0.30 × clip(RoleStagnationIndex, 0, 1) + 0.30 × clip(YearsSinceLastPromotion / 7, 0, 1)`.
+            - **Eligibility Gates:** `Attrition == 0`, `AttritionRisk < {risk_cutoff:.2f}`, `EngagementAvg >= 2.0`, `YearsAtCompany >= 2`, `PromotionGapScore >= {st_floor:.0f}`, and `(PromotionGapRatio >= 0.35 or RoleStagnationIndex >= 0.55)`.
             """
         )
 
