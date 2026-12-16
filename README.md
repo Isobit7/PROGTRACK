@@ -29,7 +29,7 @@ PROGTRACK/
 │   ├── Career_Progression_Research_Paper.docx
 │   └── Executive_Summary_Government_Stakeholders.docx
 ├── .streamlit/
-│   └── config.toml        # Light HR Workspace theme (Indigo + Teal on Slate)
+│   └── config.toml        # Warm HR Ledger theme (Deep Teal + Terracotta on Warm Paper)
 ├── .gitignore
 ├── app.py                 # 4-page interactive Streamlit + Plotly dashboard
 ├── requirements.txt
