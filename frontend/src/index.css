@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+:root {
+  --bg-paper: #f7f4ee;
+  --surface-card: #fdfbf7;
+  --surface-raised: #efe9df;
+  --ink: #1f1b16;
+  --ink-secondary: #5e554a;
+  --ink-muted: #7b7266;
+  --accent-teal: #0f766e;
+  --accent-teal-ink: #0b5550;
+  --accent-teal-soft: #e6f2f0;
+  --alert-rust: #c2410c;
+  --alert-rust-soft: #fceee8;
+  --stone: #cfc7ba;
+  --taupe: #a59b8c;
+  --hairline: rgba(31, 27, 22, 0.08);
+  --hairline-strong: rgba(31, 27, 22, 0.16);
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-paper);
+    color: var(--ink);
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    margin: 0;
+  }
+}
+
+.font-mono-tabular {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+}
+
+.ledger-hairline {
+  border-color: var(--hairline);
+}
+
+.ui-transition {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-ui);
+}
+
+@keyframes drawerSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.drawer-enter {
+  animation: drawerSlideIn 180ms var(--ease-ui) forwards;
+}

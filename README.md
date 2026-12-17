@@ -18,9 +18,15 @@ PROGTRACK/
 │   ├── clustering.py      # K-Means (Elbow + Silhouette), Ward ARI validation, PCA, adaptive naming
 │   ├── scoring.py         # Promotion Gap Score, OOF Filter + Career Drivers, Retention Index, Action Rationales
 │   └── reporting.py       # Dynamic matplotlib chart & Word (.docx) report generator (CLI & Streamlit)
+├── backend/
+│   ├── __init__.py
+│   ├── store.py           # SQLite persistence for intervention statuses, manager notes & saved views
+│   └── server.py          # FastAPI REST API + compiled React SPA static host
+├── frontend/              # React 19 + TypeScript + Tailwind v4 Warm HR Ledger SaaS web app
 ├── tests/
 │   ├── test_backend.py    # Ingestion, schema normalization, outliers, imputation, features
 │   ├── test_models.py     # Clustering constraints, ARI, OOF Risk, ROI gates, adaptive naming, reporting
+│   ├── test_api.py        # FastAPI endpoints, SQLite persistence, saved views & file exports
 │   └── test_frontend.py   # Streamlit AppTest (all 4 pages, sliders, search, reset, exports) & notebook
 ├── notebooks/
 │   └── eda.ipynb          # Executed exploratory data analysis & visual verification
@@ -31,7 +37,11 @@ PROGTRACK/
 ├── .streamlit/
 │   └── config.toml        # Warm HR Ledger theme (Deep Teal + Terracotta on Warm Paper)
 ├── .gitignore
-├── app.py                 # 4-page interactive Streamlit + Plotly dashboard
+├── Dockerfile             # Multi-stage production container (Node build + FastAPI runtime)
+├── render.yaml            # Render.com one-click web service blueprint
+├── vercel.json            # SPA routing rewrites
+├── start_app.ps1          # One-command Windows production launcher
+├── app.py                 # Streamlit fallback dashboard for Community Cloud submission parity
 ├── requirements.txt
 └── README.md
 ```
@@ -73,29 +83,41 @@ PROGTRACK/
 
 ## Run Locally
 
+### Production Web App (React + FastAPI + SQLite — Recommended)
+
 ```powershell
-# 1. Activate the conda environment containing project dependencies
-conda activate ml
+# 1. Build the production React bundle once
+cd S:\PROGTRACK\frontend
+npm install
+npm run build
 
-# 2. Run from project root
+# 2. Launch the unified FastAPI + React Web App on http://127.0.0.1:8000
 cd S:\PROGTRACK
+conda activate ml
+uvicorn backend.server:app --host 127.0.0.1 --port 8000
+# Or simply: .\start_app.ps1
+```
 
-# 3. Verify the pipeline modules and full automated test suite
-python -m src.scoring
+### Verification Tests & Streamlit Parity Mode
+
+```powershell
+# Verify all backend, ML model, FastAPI/SQLite API, and Streamlit tests
+cd S:\PROGTRACK
+conda activate ml
 pytest -v
 
-# 4. Regenerate Word reports (.docx) and charts from live outputs
+# Regenerate Word reports (.docx) and charts from live outputs
 python -m src.reporting
 
-# 5. Launch the Streamlit dashboard
+# Optional: Launch the Streamlit fallback interface
 streamlit run app.py
 ```
 
 ---
 
-## Deploy on Streamlit Community Cloud
+## Publish & Deploy Anywhere
 
-1. Push `S:\PROGTRACK` (including `app.py`, `src/`, `data/Palo Alto Networks.csv`, and `requirements.txt`) to a GitHub repository.
-2. Sign in to [share.streamlit.io](https://share.streamlit.io) with GitHub and click **New app**.
-3. Select your repository, branch (`main`), and set **Main file path** to `app.py`.
-4. Click **Deploy** — Streamlit Cloud automatically reads `requirements.txt` and launches the dashboard.
+- **Docker / Render / Railway / Fly.io (Recommended):** Ready out of the box via [`Dockerfile`](Dockerfile) and [`render.yaml`](render.yaml). Connect `Isobit7/PROGTRACK` in Render (`New + -> Blueprint`) and it automatically builds the React SPA and serves the full application cleanly on port `8000`.
+- **Streamlit Community Cloud (Academic Submission Parity):**
+  1. Sign in to [share.streamlit.io](https://share.streamlit.io) with GitHub and click **New app**.
+  2. Enter `https://github.com/Isobit7/PROGTRACK/blob/main/app.py` (branch `main`, file `app.py`) and click **Deploy**.
