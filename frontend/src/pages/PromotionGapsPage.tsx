@@ -27,9 +27,13 @@ export function PromotionGapsPage({
 }) {
   const [actionFilter, setActionFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [tierScope, setTierScope] = useState<"High" | "All">("High");
   const [search, setSearch] = useState("");
   const [queue, setQueue] = useState<EmployeeItem[]>([]);
   const [totalMatches, setTotalMatches] = useState(0);
+
+  const effectiveGapLevel =
+    actionFilter !== "All" || statusFilter !== "All" || search.trim() !== "" ? "All" : tierScope;
 
   useEffect(() => {
     let active = true;
@@ -37,7 +41,7 @@ export function PromotionGapsPage({
       action: actionFilter,
       workflowStatus: statusFilter,
       search,
-      gapLevel: search.trim() ? "All" : "High",
+      gapLevel: effectiveGapLevel,
       sortBy: "promotionGapScore",
       sortDir: "desc",
       limit: 80,
@@ -53,7 +57,7 @@ export function PromotionGapsPage({
     return () => {
       active = false;
     };
-  }, [filters, actionFilter, statusFilter, search, refreshKey]);
+  }, [filters, actionFilter, statusFilter, effectiveGapLevel, search, refreshKey]);
 
   const kpis = workspace.kpis;
   if (!kpis) {
@@ -222,13 +226,25 @@ export function PromotionGapsPage({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-[16px] font-medium text-[#1F1B16]">
-              {search.trim() ? "Matching employees" : `Flagged high-gap queue (score >= ${filters.gapThreshold})`}
+              {effectiveGapLevel === "High"
+                ? `Flagged high-gap queue (score >= ${filters.gapThreshold})`
+                : "Filtered employee work queue"}
             </h2>
             <p className="text-[12px] text-[#7B7266]">
               {queue.length} of {totalMatches.toLocaleString()} records shown · click a row to log review status
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Tier scope"
+              value={effectiveGapLevel}
+              disabled={actionFilter !== "All" || statusFilter !== "All" || search.trim() !== ""}
+              onChange={(e) => setTierScope(e.target.value as "High" | "All")}
+              className="h-9 rounded-[8px] border border-[rgba(31,27,22,0.16)] bg-[#FDFBF7] px-3 text-[13px] outline-none focus:border-[#0F766E] disabled:opacity-60"
+            >
+              <option value="High">High gap only</option>
+              <option value="All">All gap tiers</option>
+            </select>
             <select
               aria-label="Filter action"
               value={actionFilter}

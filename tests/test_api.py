@@ -130,6 +130,9 @@ def test_saved_views_methodology_upload_and_exports(api_client: TestClient) -> N
 
 
 def test_spa_production_serving_and_api_404(api_client: TestClient) -> None:
+    health = api_client.get("/api/health").json()
+    assert health["spaBuilt"] is True
+
     root_res = api_client.get("/")
     assert root_res.status_code == 200
     assert "PROGTRACK" in root_res.text
@@ -140,3 +143,14 @@ def test_spa_production_serving_and_api_404(api_client: TestClient) -> None:
 
     missing_api = api_client.get("/api/does-not-exist")
     assert missing_api.status_code == 404
+
+    # Verify cascading roles and Department Lead scoped CSV export
+    scoped_ws = api_client.get("/api/workspace", params={"department": "Human Resources"}).json()
+    assert "Laboratory Technician" not in scoped_ws["filterOptions"]["jobRoles"]
+
+    lead_csv = api_client.get(
+        "/api/export/workforce.csv",
+        params={"role_scope": "department_lead", "department_lead": "Human Resources"},
+    )
+    assert lead_csv.status_code == 200
+    assert "Sales Executive" not in lead_csv.text

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import math
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -341,6 +342,7 @@ def health() -> dict[str, Any]:
         "status": "ok",
         "activeDataset": active_key,
         "rows": int(meta["validation"]["n_rows"]),
+        "spaBuilt": (FRONTEND_DIST_DIR / "index.html").exists(),
     }
 
 
@@ -398,7 +400,13 @@ def get_workspace(
     )
 
     all_depts = sorted(base_df["Department"].astype(str).unique().tolist())
-    all_roles = sorted(base_df["JobRole"].astype(str).unique().tolist())
+    effective_dept = department_lead if (role_scope == "department_lead" and department_lead) else department
+    if effective_dept and effective_dept != "All":
+        dept_list = [d.strip() for d in effective_dept.split(",") if d.strip()]
+        role_pool = base_df[base_df["Department"].astype(str).isin(dept_list)] if dept_list else base_df
+    else:
+        role_pool = base_df
+    all_roles = sorted(role_pool["JobRole"].astype(str).unique().tolist())
     avail_stages = [s for s in CAREER_STAGE_ORDER if s in set(base_df["CareerStage"].astype(str))]
     extra_stages = sorted(set(base_df["CareerStage"].astype(str)) - set(avail_stages))
     all_stages = avail_stages + extra_stages
@@ -894,6 +902,8 @@ def export_retention_csv(
     department: str | None = None,
     job_role: str | None = None,
     career_stage: str | None = None,
+    role_scope: str = "hr_leadership",
+    department_lead: str | None = None,
     gap_threshold: float = 65.0,
     risk_cutoff: float = 0.35,
 ) -> Response:
@@ -904,6 +914,8 @@ def export_retention_csv(
         department=department,
         job_role=job_role,
         career_stage=career_stage,
+        role_scope=role_scope,
+        department_lead=department_lead,
         gap_threshold=gap_threshold,
         risk_cutoff=risk_cutoff,
     )
@@ -922,6 +934,8 @@ def export_workforce_csv(
     department: str | None = None,
     job_role: str | None = None,
     career_stage: str | None = None,
+    role_scope: str = "hr_leadership",
+    department_lead: str | None = None,
     gap_threshold: float = 65.0,
     risk_cutoff: float = 0.35,
 ) -> Response:
@@ -932,6 +946,8 @@ def export_workforce_csv(
         department=department,
         job_role=job_role,
         career_stage=career_stage,
+        role_scope=role_scope,
+        department_lead=department_lead,
         gap_threshold=gap_threshold,
         risk_cutoff=risk_cutoff,
     )
@@ -982,5 +998,6 @@ def serve_spa(full_path: str) -> Response:
         )
     candidate = FRONTEND_DIST_DIR / full_path
     if full_path and candidate.exists() and candidate.is_file():
-        return FileResponse(str(candidate))
+        guessed, _ = mimetypes.guess_type(str(candidate))
+        return FileResponse(str(candidate), media_type=guessed)
     return FileResponse(str(index_file))

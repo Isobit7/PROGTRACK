@@ -30,6 +30,7 @@ function AppWorkspace() {
   const navigate = useNavigate();
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [workspace, setWorkspace] = useState<WorkspaceResponse | null>(null);
+  const [wsError, setWsError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [activeEmployeeId, setActiveEmployeeId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -38,11 +39,14 @@ function AppWorkspace() {
 
   useEffect(() => {
     let active = true;
+    setWsError(null);
     fetchWorkspace(filters)
       .then((res) => {
         if (active) setWorkspace(res);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (active) setWsError(err instanceof Error ? err.message : "Failed to load workforce data");
+      });
     return () => {
       active = false;
     };
@@ -108,7 +112,11 @@ function AppWorkspace() {
       onDeleteView={handleDeleteView}
       onApplySavedView={handleApplySavedView}
     >
-      {!workspace ? (
+      {wsError ? (
+        <div className="ledger-card border-[#C2410C]/30 bg-[#FCEEE8] px-5 py-4 text-[13px] text-[#C2410C]">
+          Could not connect to PROGTRACK API: {wsError}
+        </div>
+      ) : !workspace ? (
         <div className="py-12 text-[14px] text-[#7B7266]">Loading workforce workspace...</div>
       ) : (
         <Routes>
@@ -179,7 +187,14 @@ function AppWorkspace() {
           />
           <Route
             path="/settings"
-            element={<SettingsMethodologyPage onDatasetChanged={triggerRefresh} />}
+            element={
+              <SettingsMethodologyPage
+                onDatasetChanged={() => {
+                  setFilters(DEFAULT_FILTERS);
+                  triggerRefresh();
+                }}
+              />
+            }
           />
         </Routes>
       )}

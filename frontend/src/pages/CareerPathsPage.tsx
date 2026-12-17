@@ -31,6 +31,12 @@ export function CareerPathsPage({
   const [totalMatches, setTotalMatches] = useState(0);
 
   useEffect(() => {
+    if (selectedSegment !== "All" && !workspace.segments.some((s) => s.name === selectedSegment)) {
+      setSelectedSegment("All");
+    }
+  }, [workspace.segments, selectedSegment]);
+
+  useEffect(() => {
     let active = true;
     fetchEmployees(filters, {
       cluster: selectedSegment,

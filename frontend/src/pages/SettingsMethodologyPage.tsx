@@ -206,6 +206,24 @@ export function SettingsMethodologyPage({
               </p>
             </div>
             <PcaClusterScatter points={cl.pcaSample} />
+            <div className="flex flex-wrap gap-3 pt-1 text-[11px] text-[#5E554A]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#C2410C]" />
+                Early-Tenure Explorers
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#0F766E]" />
+                Promotion-Stalled Stagnation
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#A59B8C]" />
+                Steady Contributors
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#5E554A]" />
+                Long-Tenure Senior Veterans
+              </span>
+            </div>
           </div>
 
           <div className="ledger-card overflow-hidden">

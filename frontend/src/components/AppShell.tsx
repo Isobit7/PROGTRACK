@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -50,11 +50,25 @@ export function AppShell({
   onApplySavedView: (view: SavedView) => void;
   children: React.ReactNode;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 960 : false,
+  );
   const [viewsOpen, setViewsOpen] = useState(false);
   const [newViewName, setNewViewName] = useState("");
+  const viewsMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!viewsOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (viewsMenuRef.current && !viewsMenuRef.current.contains(e.target as Node)) {
+        setViewsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, [viewsOpen]);
 
   const currentNav = [...PRIMARY_NAV, { to: "/settings", label: "Methodology & Data", icon: Sliders }].find(
     (item) => item.to === location.pathname,
@@ -198,7 +212,7 @@ export function AppShell({
 
           <div className="flex items-center gap-2">
             {/* Saved Views Popover */}
-            <div className="relative">
+            <div className="relative" ref={viewsMenuRef}>
               <button
                 type="button"
                 onClick={() => setViewsOpen((v) => !v)}
