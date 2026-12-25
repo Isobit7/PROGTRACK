@@ -134,6 +134,8 @@ def _normalize_columns(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, str]]:
 
 def _coerce_attrition(series: pd.Series) -> tuple[pd.Series, bool, list[Any]]:
     """Standardize Attrition column into binary 0/1 across numeric or text encodings."""
+    if series.isna().any():
+        raise ValueError("Missing Attrition status. Supply 0/1 or Yes/No for every row.")
     raw_vals = sorted(series.dropna().unique().tolist(), key=str)
     if pd.api.types.is_numeric_dtype(series) and set(series.dropna().unique()).issubset({0, 1, 0.0, 1.0}):
         return series.fillna(0).astype(int), False, raw_vals
@@ -219,6 +221,11 @@ def load_and_validate_data(
 
     df["Attrition"], attrition_converted, attrition_values = _coerce_attrition(df["Attrition"])
 
+    core = ["YearsAtCompany", "YearsSinceLastPromotion", "YearsInCurrentRole", "YearsWithCurrManager", "TrainingTimesLastYear"]
+    observed = df.reindex(columns=core).apply(pd.to_numeric, errors="coerce")
+    if (observed < 0).any().any() or np.isinf(observed).any().any():
+        raise ValueError("Career durations and training counts must be finite and nonnegative.")
+    df["CareerObserved"] = observed.notna().all(axis=1) & observed[core[1:4]].le(observed.YearsAtCompany, axis=0).all(axis=1)
     # Coerce essential career columns if missing/null in partial datasets so downstream math stays safe.
     fallback_filled_cols: list[str] = []
     for col in ["YearsSinceLastPromotion", "YearsInCurrentRole", "TrainingTimesLastYear", "YearsWithCurrManager"]:
@@ -259,7 +266,13 @@ def load_and_validate_data(
             med = df[num_col].median()
             df[num_col] = df[num_col].fillna(0.0 if pd.isna(med) else float(med))
 
-    has_employee_id = "EmployeeID" in actual_cols and not df["EmployeeID"].isna().all()
+    if "EmployeeID" in df and df["EmployeeID"].isna().all():
+        df = df.drop(columns="EmployeeID")
+    if "EmployeeID" in df:
+        ids = df.EmployeeID.astype("string").str.strip()
+        if ids.isna().any() or ids.eq("").any() or ids.duplicated().any():
+            raise ValueError("EmployeeID must be unique and complete.")
+    has_employee_id = "EmployeeID" in df.columns and not df["EmployeeID"].isna().all()
     if not has_employee_id:
         df.insert(0, "EmployeeID", np.arange(1, len(df) + 1))
 

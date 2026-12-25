@@ -144,9 +144,11 @@ export function FilterBar({
     filters.department !== "All" ||
     filters.jobRole !== "All" ||
     filters.careerStage !== "All" ||
-    filters.gapThreshold !== 65;
+    filters.gapThreshold !== 65 || filters.riskCutoff !== 0.35;
 
   return (
+    <details className="fold filters">
+      <summary>Filters <span>{[filters.department,filters.jobRole,filters.careerStage].filter(x=>x!=="All").join(" · ") || (filters.roleScope==="department_lead" ? filters.departmentLead : "All employees")}{showThreshold || filters.gapThreshold!==65 ? " · Gap ≥ "+filters.gapThreshold : ""}{filters.riskCutoff!==0.35 ? " · Risk < "+Math.round(filters.riskCutoff*100)+"%" : ""}</span></summary>
     <div className="ledger-card flex flex-wrap items-center gap-3 px-4 py-3">
       {filters.roleScope !== "department_lead" ? (
         <select
@@ -221,6 +223,7 @@ export function FilterBar({
         </button>
       ) : null}
     </div>
+    </details>
   );
 }
 
@@ -251,16 +254,27 @@ export function EmptyState({
 }
 
 export function EmployeeTable({
+  offset,total,onPage,
   items,
   scoreField = "promotionGapScore",
   scoreLabel = "Gap score",
   onSelectEmployee,
 }: {
+  offset:number; total:number; onPage:(start:number)=>void;
   items: EmployeeItem[];
   scoreField?: "promotionGapScore" | "opportunityScore";
   scoreLabel?: string;
   onSelectEmployee: (employeeId: string) => void;
 }) {
+  const top = React.useRef<HTMLDivElement>(null)
+  function change(start:number){
+    onPage(start)
+    top.current?.scrollIntoView({block:"start"})
+  }
+  const pager = <div className="pager"><span aria-live="polite">{offset+1}–{offset+items.length} of {total.toLocaleString()}</span>
+    <button disabled={!offset} onClick={()=>change(offset-10)}>Previous</button>
+    <button disabled={offset+items.length>=total} onClick={()=>change(offset+10)}>Next</button>
+  </div>
   if (items.length === 0) {
     return (
       <div className="ledger-card p-8 text-center text-[13px] text-[#7B7266]">
@@ -270,7 +284,7 @@ export function EmployeeTable({
   }
 
   return (
-    <div className="ledger-card overflow-hidden">
+    <div ref={top} className="ledger-card overflow-hidden staff">{pager}
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-[13px]">
           <thead>
@@ -295,7 +309,7 @@ export function EmployeeTable({
                     : "#7B7266";
               return (
                 <tr
-                  key={emp.employeeId}
+                  key={emp.employeeId} tabIndex={0} aria-label={"Open employee "+emp.employeeId} onKeyDown={e=>{if(e.key==="Enter")onSelectEmployee(emp.employeeId)}}
                   onClick={() => onSelectEmployee(emp.employeeId)}
                   className="ui-transition cursor-pointer border-b last:border-b-0 ledger-hairline hover:bg-[#EFE9DF]/65"
                 >
@@ -342,7 +356,7 @@ export function EmployeeTable({
             })}
           </tbody>
         </table>
-      </div>
+      </div>{items.length>5 && pager}
     </div>
   );
 }

@@ -24,14 +24,14 @@ from src.scoring import (
 )
 
 # ── Warm HR Ledger Ramp (unslop Direction: Paper, Charcoal Ink, Teal + Terracotta) ──
-BG_PAPER = "#F7F4EE"
-SURFACE_CARD = "#FDFBF7"
+BG_PAPER = "#F5F7F7"
+SURFACE_CARD = "#FFFFFF"
 SURFACE_RAISED = "#EFE9DF"
 HAIRLINE = "rgba(31, 27, 22, 0.08)"
 HAIRLINE_STRONG = "rgba(31, 27, 22, 0.16)"
 GRID_LINE = "rgba(31, 27, 22, 0.06)"
 
-TEXT_PRIMARY = "#1F1B16"
+TEXT_PRIMARY = "#193233"
 TEXT_SECONDARY = "#5E554A"
 TEXT_MUTED = "#7B7266"
 
@@ -697,7 +697,7 @@ def render_sidebar_source_and_nav() -> tuple[pd.DataFrame | None, dict[str, Any]
               </svg>
               <div>
                 <div class="hr-brand-title">PROGTRACK</div>
-                <div class="hr-brand-sub">Career & retention ledger</div>
+                <div class="hr-brand-sub">People analytics</div>
               </div>
             </div>
             """,
@@ -763,32 +763,32 @@ def render_sidebar_source_and_nav() -> tuple[pd.DataFrame | None, dict[str, Any]
 def apply_sidebar_filters(df: pd.DataFrame) -> tuple[pd.DataFrame, float]:
     """Render sidebar cohort filters and recompute Promotion Gap thresholds."""
     with st.sidebar:
-        st.markdown('<div class="hr-rail-label">Workforce filters</div>', unsafe_allow_html=True)
+        with st.expander("Workforce filters"):
 
-        depts = sorted(df["Department"].astype(str).unique().tolist())
-        sel_depts = st.multiselect("Department", options=depts, default=[], key="flt_dept")
+            depts = sorted(df["Department"].astype(str).unique().tolist())
+            sel_depts = st.multiselect("Department", options=depts, default=[], key="flt_dept")
 
-        role_pool = df[df["Department"].isin(sel_depts)] if sel_depts else df
-        roles = sorted(role_pool["JobRole"].astype(str).unique().tolist())
-        sel_roles = st.multiselect("Job Role", options=roles, default=[], key="flt_role")
+            role_pool = df[df["Department"].isin(sel_depts)] if sel_depts else df
+            roles = sorted(role_pool["JobRole"].astype(str).unique().tolist())
+            sel_roles = st.multiselect("Job Role", options=roles, default=[], key="flt_role")
 
-        avail_stages = [s for s in CAREER_STAGE_ORDER if s in set(df["CareerStage"].astype(str))]
-        extra_stages = sorted(set(df["CareerStage"].astype(str)) - set(avail_stages))
-        stages = avail_stages + extra_stages
-        sel_stages = st.multiselect("Career Stage", options=stages, default=[], key="flt_stage")
+            avail_stages = [s for s in CAREER_STAGE_ORDER if s in set(df["CareerStage"].astype(str))]
+            extra_stages = sorted(set(df["CareerStage"].astype(str)) - set(avail_stages))
+            stages = avail_stages + extra_stages
+            sel_stages = st.multiselect("Career Stage", options=stages, default=[], key="flt_stage")
 
-        gap_threshold = float(
-            st.slider(
-                "High Promotion Gap Cutoff",
-                min_value=45,
-                max_value=85,
-                value=65,
-                step=5,
-                key="flt_gap_thresh",
+            gap_threshold = float(
+                st.slider(
+                    "High Promotion Gap Cutoff",
+                    min_value=45,
+                    max_value=85,
+                    value=65,
+                    step=5,
+                    key="flt_gap_thresh",
+                )
             )
-        )
 
-        st.button("Reset Filters", on_click=_reset_filter_state, width="stretch")
+            st.button("Reset Filters", on_click=_reset_filter_state, width="stretch")
 
     filtered = df.copy()
     if sel_depts:
@@ -814,7 +814,11 @@ def render_sidebar_reports(df: pd.DataFrame, meta: dict[str, Any]) -> None:
     with st.sidebar:
         st.markdown('<div class="hr-rail-label">Stakeholder exports</div>', unsafe_allow_html=True)
         with st.expander("Word Reports (.docx)", expanded=False):
-            st.caption("Builds the research paper and 2-page executive summary from current metrics.")
+            st.caption("Full dataset with default thresholds. Dashboard filters do not change Word reports.")
+            source_key = (meta["validation"]["dataset_name"], pd.util.hash_pandas_object(df).values.tobytes())
+            if st.session_state.get("report_source") != source_key:
+                st.session_state.pop("generated_reports", None)
+                st.session_state["report_source"] = source_key
             if st.button("Generate Word Reports", width="stretch"):
                 tag = f"{meta['validation']['dataset_name']}:{len(df)}"
                 docs = build_reports_cached(df, meta, tag)
@@ -897,7 +901,7 @@ def render_clustering_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
     ds_name = meta["validation"]["dataset_name"]
     render_page_header(
         title="Career Path Profiles",
-        subtitle="Segments employees by promotion wait, role mobility, training cadence, and manager continuity to isolate which career problems push staff toward leaving.",
+        subtitle="Compare turnover and promotion patterns across career groups.",
         scope_meta=f"{ds_name} · {len(df):,} of {total_n:,} employees",
     )
     render_definitions_drawer(meta)
@@ -1026,67 +1030,68 @@ def render_clustering_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
             rows=ledger_rows,
         )
 
-    # Profiles summary table
-    st.markdown('<div class="hr-section-title">Career segment profiles</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="hr-section-sub">Headcount, turnover rate, and progression averages by segment</div>',
-        unsafe_allow_html=True,
-    )
-    prof_tbl = (
-        df.groupby("ClusterName", observed=False)
-        .agg(
-            Employees=("EmployeeID", "count"),
-            AttritionPct=("Attrition", lambda s: s.mean() * 100.0),
-            YearsAtCompany=("YearsAtCompany", "mean"),
-            YearsSinceLastPromotion=("YearsSinceLastPromotion", "mean"),
-            PromotionWaitPct=("PromotionGapRatio", lambda s: s.mean() * 100.0),
-            TrainingTimesLastYear=("TrainingTimesLastYear", "mean"),
-            ManagerContinuityPct=("ManagerStability", lambda s: s.mean() * 100.0),
+    with st.expander("Compare career segments"):
+        # Profiles summary table
+        st.markdown('<div class="hr-section-title">Career segment profiles</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="hr-section-sub">Headcount, turnover rate, and progression averages by segment</div>',
+            unsafe_allow_html=True,
         )
-        .reset_index()
-        .sort_values("AttritionPct", ascending=False)
-    )
-    prof_tbl["Typical profile"] = prof_tbl["ClusterName"].map(
-        lambda x: CLUSTER_DESCRIPTIONS.get(x, "Workforce career progression group")
-    )
-    prof_tbl = prof_tbl.rename(
-        columns={
-            "ClusterName": "Career Segment",
-            "AttritionPct": "Turnover Rate (%)",
-            "YearsAtCompany": "Avg Tenure (Yrs)",
-            "YearsSinceLastPromotion": "Avg Yrs Since Promo",
-            "PromotionWaitPct": "Avg Promotion Wait (%)",
-            "TrainingTimesLastYear": "Avg Trainings/Yr",
-            "ManagerContinuityPct": "Avg Manager Continuity (%)",
-        }
-    )
-    for c in prof_tbl.columns:
-        if c not in ("Career Segment", "Typical profile", "Employees"):
-            prof_tbl[c] = prof_tbl[c].round(1)
-    ordered_cols = [
-        "Career Segment",
-        "Typical profile",
-        "Employees",
-        "Turnover Rate (%)",
-        "Avg Promotion Wait (%)",
-        "Avg Tenure (Yrs)",
-        "Avg Yrs Since Promo",
-        "Avg Trainings/Yr",
-        "Avg Manager Continuity (%)",
-    ]
-    st.dataframe(
-        prof_tbl[ordered_cols],
-        width="stretch",
-        hide_index=True,
-        column_config={
-            "Turnover Rate (%)": st.column_config.ProgressColumn(
-                "Turnover Rate (%)", min_value=0, max_value=100, format="%.1f%%"
-            ),
-            "Avg Promotion Wait (%)": st.column_config.ProgressColumn(
-                "Avg Promotion Wait (%)", min_value=0, max_value=100, format="%.1f%%"
-            ),
-        },
-    )
+        prof_tbl = (
+            df.groupby("ClusterName", observed=False)
+            .agg(
+                Employees=("EmployeeID", "count"),
+                AttritionPct=("Attrition", lambda s: s.mean() * 100.0),
+                YearsAtCompany=("YearsAtCompany", "mean"),
+                YearsSinceLastPromotion=("YearsSinceLastPromotion", "mean"),
+                PromotionWaitPct=("PromotionGapRatio", lambda s: s.mean() * 100.0),
+                TrainingTimesLastYear=("TrainingTimesLastYear", "mean"),
+                ManagerContinuityPct=("ManagerStability", lambda s: s.mean() * 100.0),
+            )
+            .reset_index()
+            .sort_values("AttritionPct", ascending=False)
+        )
+        prof_tbl["Typical profile"] = prof_tbl["ClusterName"].map(
+            lambda x: CLUSTER_DESCRIPTIONS.get(x, "Workforce career progression group")
+        )
+        prof_tbl = prof_tbl.rename(
+            columns={
+                "ClusterName": "Career Segment",
+                "AttritionPct": "Turnover Rate (%)",
+                "YearsAtCompany": "Avg Tenure (Yrs)",
+                "YearsSinceLastPromotion": "Avg Yrs Since Promo",
+                "PromotionWaitPct": "Avg Promotion Wait (%)",
+                "TrainingTimesLastYear": "Avg Trainings/Yr",
+                "ManagerContinuityPct": "Avg Manager Continuity (%)",
+            }
+        )
+        for c in prof_tbl.columns:
+            if c not in ("Career Segment", "Typical profile", "Employees"):
+                prof_tbl[c] = prof_tbl[c].round(1)
+        ordered_cols = [
+            "Career Segment",
+            "Typical profile",
+            "Employees",
+            "Turnover Rate (%)",
+            "Avg Promotion Wait (%)",
+            "Avg Tenure (Yrs)",
+            "Avg Yrs Since Promo",
+            "Avg Trainings/Yr",
+            "Avg Manager Continuity (%)",
+        ]
+        st.dataframe(
+            prof_tbl[ordered_cols],
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Turnover Rate (%)": st.column_config.ProgressColumn(
+                    "Turnover Rate (%)", min_value=0, max_value=100, format="%.1f%%"
+                ),
+                "Avg Promotion Wait (%)": st.column_config.ProgressColumn(
+                    "Avg Promotion Wait (%)", min_value=0, max_value=100, format="%.1f%%"
+                ),
+            },
+        )
 
     # Cluster Explorer
     st.markdown('<div class="hr-section-title">Segment employee explorer</div>', unsafe_allow_html=True)
@@ -1213,7 +1218,7 @@ def render_promotion_gap_page(df: pd.DataFrame, gap_threshold: float, ds_name: s
     """Page 2: Promotion Delay & Role Stagnation Monitor."""
     render_page_header(
         title="Promotion Gap Monitor",
-        subtitle="Finds departments, job roles, and employees held without advancement or recent training and pairs them with next actions.",
+        subtitle="Choose a role or inspect employees above the gap threshold.",
         scope_meta=f"{ds_name} · cutoff {gap_threshold:.0f}/100 · {len(df):,} of {total_n:,}",
     )
 
@@ -1332,33 +1337,34 @@ def render_promotion_gap_page(df: pd.DataFrame, gap_threshold: float, ds_name: s
             rows=act_rows,
         )
 
-    st.markdown('<div class="hr-section-title">Role-level promotion and stagnation table</div>', unsafe_allow_html=True)
-    role_disp = role_df.copy()
-    for col in ["AvgPromotionGapScore", "AvgRoleStagnationPct", "AvgYearsSincePromotion", "AttritionPct"]:
-        role_disp[col] = role_disp[col].round(1)
-    role_disp = role_disp.rename(
-        columns={
-            "HighGapCount": "High-Gap Staff",
-            "AvgPromotionGapScore": "Avg Gap Score",
-            "AvgRoleStagnationPct": "Role Stagnation (%)",
-            "AvgYearsSincePromotion": "Avg Yrs Since Promo",
-            "AttritionPct": "Turnover Rate (%)",
-        }
-    )
-    st.dataframe(
-        role_disp,
-        width="stretch",
-        hide_index=True,
-        height=240,
-        column_config={
-            "Avg Gap Score": st.column_config.ProgressColumn(
-                "Avg Gap Score", min_value=0, max_value=100, format="%.1f"
-            ),
-            "Turnover Rate (%)": st.column_config.ProgressColumn(
-                "Turnover Rate (%)", min_value=0, max_value=100, format="%.1f%%"
-            ),
-        },
-    )
+    with st.expander("Compare promotion gaps by role"):
+        st.markdown('<div class="hr-section-title">Role-level promotion and stagnation table</div>', unsafe_allow_html=True)
+        role_disp = role_df.copy()
+        for col in ["AvgPromotionGapScore", "AvgRoleStagnationPct", "AvgYearsSincePromotion", "AttritionPct"]:
+            role_disp[col] = role_disp[col].round(1)
+        role_disp = role_disp.rename(
+            columns={
+                "HighGapCount": "High-Gap Staff",
+                "AvgPromotionGapScore": "Avg Gap Score",
+                "AvgRoleStagnationPct": "Role Stagnation (%)",
+                "AvgYearsSincePromotion": "Avg Yrs Since Promo",
+                "AttritionPct": "Turnover Rate (%)",
+            }
+        )
+        st.dataframe(
+            role_disp,
+            width="stretch",
+            hide_index=True,
+            height=240,
+            column_config={
+                "Avg Gap Score": st.column_config.ProgressColumn(
+                    "Avg Gap Score", min_value=0, max_value=100, format="%.1f"
+                ),
+                "Turnover Rate (%)": st.column_config.ProgressColumn(
+                    "Turnover Rate (%)", min_value=0, max_value=100, format="%.1f%%"
+                ),
+            },
+        )
 
     st.markdown(
         f'<div class="hr-section-title">Flagged high-gap employees (score &ge; {gap_threshold:.0f})</div>',
@@ -1435,11 +1441,11 @@ def render_retention_page(df: pd.DataFrame, meta: dict[str, Any], gap_threshold:
     ds_name = meta["validation"]["dataset_name"]
     render_page_header(
         title="Retention Opportunity Panel",
-        subtitle="Prioritizes active employees (Attrition = 0) with low predicted exit risk, solid engagement, and clear career stagnation for proactive manager support.",
+        subtitle="Review suggested career conversations for active employees.",
         scope_meta=f"{ds_name} · {len(df):,} of {total_n:,} employees",
     )
 
-    with st.container(border=True):
+    with st.expander("Review criteria and risk cutoff"):
         c1, c2, c3 = st.columns([1.3, 1.5, 1.2])
         with c1:
             eligible_only = st.checkbox(
@@ -1460,7 +1466,7 @@ def render_retention_page(df: pd.DataFrame, meta: dict[str, Any], gap_threshold:
             )
         with c3:
             st.caption("Minimum engagement gate")
-            st.markdown("Job satisfaction & involvement avg ≥ 2.0 / 4.0")
+            st.markdown("Average ≥ 2/4 across job and environment satisfaction, involvement and work-life balance. At least two ratings required.")
 
     scored_df, _ = compute_retention_opportunity_index(
         df,
@@ -1505,75 +1511,77 @@ def render_retention_page(df: pd.DataFrame, meta: dict[str, Any], gap_threshold:
         ]
     )
 
-    # 2/3 Primary Driver Chart + 1/3 Retention Screening Funnel Ledger
-    col_main, col_side = st.columns([2, 1])
+    with st.expander("Review screening and model factors"):
+        # 2/3 Primary Driver Chart + 1/3 Retention Screening Funnel Ledger
+        col_main, col_side = st.columns([2, 1])
 
-    with col_main:
-        coef_list = meta["attrition_model"].get("career_driver_coefficients", [])
-        if coef_list:
-            cdf = pd.DataFrame(coef_list)
-            cdf["AbsCoef"] = cdf["Coefficient"].abs()
-            top_c = cdf.sort_values("AbsCoef", ascending=False).head(8).sort_values("Coefficient")
-            top_c["DisplayLabel"] = top_c["Feature"].map(_format_driver_label)
-            fig_drv = go.Figure()
-            fig_drv.add_trace(
-                go.Bar(
-                    y=top_c["DisplayLabel"],
-                    x=top_c["Coefficient"],
-                    orientation="h",
-                    marker_color=[ALERT_RUST if v > 0 else ACCENT_TEAL for v in top_c["Coefficient"]],
-                    text=[f"{v:+.2f}" for v in top_c["Coefficient"]],
-                    textposition="outside",
-                    cliponaxis=False,
-                    hovertemplate="<b>%{y}</b><br>Model Weight: %{x:+.3f}<extra></extra>",
+        with col_main:
+            coef_list = meta["attrition_model"].get("career_driver_coefficients", [])
+            if coef_list:
+                cdf = pd.DataFrame(coef_list)
+                cdf["AbsCoef"] = cdf["Coefficient"].abs()
+                top_c = cdf.sort_values("AbsCoef", ascending=False).head(8).sort_values("Coefficient")
+                top_c["DisplayLabel"] = top_c["Feature"].map(_format_driver_label)
+                fig_drv = go.Figure()
+                fig_drv.add_trace(
+                    go.Bar(
+                        y=top_c["DisplayLabel"],
+                        x=top_c["Coefficient"],
+                        orientation="h",
+                        marker_color=[ALERT_RUST if v > 0 else ACCENT_TEAL for v in top_c["Coefficient"]],
+                        text=[f"{v:+.2f}" for v in top_c["Coefficient"]],
+                        textposition="outside",
+                        cliponaxis=False,
+                        hovertemplate="<b>%{y}</b><br>Model Weight: %{x:+.3f}<extra></extra>",
+                    )
                 )
-            )
-            fig_drv.add_vline(x=0, line_color=HAIRLINE_STRONG, line_width=1.2)
-            max_abs = max(0.5, float(top_c["AbsCoef"].max()) * 1.28)
-            fig_drv.update_layout(
-                title="Top factors pushing staff out vs supporting retention",
-                xaxis=dict(title="← Supports retention   |   Increases exit risk →", range=[-max_abs, max_abs]),
-                yaxis=dict(title=""),
-            )
-            style_plotly(fig_drv, height=340, show_legend=False)
-            st.plotly_chart(fig_drv, width="stretch", config=PLOTLY_CONFIG)
-            pos_row = top_c[top_c["Coefficient"] > 0].sort_values("Coefficient", ascending=False)
-            neg_row = top_c[top_c["Coefficient"] < 0].sort_values("Coefficient", ascending=True)
-            pos_txt = pos_row.iloc[0]["DisplayLabel"] if not pos_row.empty else "Overtime"
-            neg_txt = neg_row.iloc[0]["DisplayLabel"] if not neg_row.empty else "Training"
-            render_chart_takeaway(
-                f"<strong>{pos_txt}</strong> exerts the strongest upward exit pressure, whereas "
-                f"<strong>{neg_txt}</strong> provides the strongest retention buffer."
-            )
-        else:
-            st.info("Driver weights unavailable when dataset has only a single attrition class.")
+                fig_drv.add_vline(x=0, line_color=HAIRLINE_STRONG, line_width=1.2)
+                max_abs = max(0.5, float(top_c["AbsCoef"].max()) * 1.28)
+                fig_drv.update_layout(
+                    title="Top factors pushing staff out vs supporting retention",
+                    xaxis=dict(title="← Supports retention   |   Increases exit risk →", range=[-max_abs, max_abs]),
+                    yaxis=dict(title=""),
+                )
+                style_plotly(fig_drv, height=340, show_legend=False)
+                st.plotly_chart(fig_drv, width="stretch", config=PLOTLY_CONFIG)
+                pos_row = top_c[top_c["Coefficient"] > 0].sort_values("Coefficient", ascending=False)
+                neg_row = top_c[top_c["Coefficient"] < 0].sort_values("Coefficient", ascending=True)
+                pos_txt = pos_row.iloc[0]["DisplayLabel"] if not pos_row.empty else "Overtime"
+                neg_txt = neg_row.iloc[0]["DisplayLabel"] if not neg_row.empty else "Training"
+                render_chart_takeaway(
+                    f"<strong>{pos_txt}</strong> exerts the strongest upward exit pressure, whereas "
+                    f"<strong>{neg_txt}</strong> provides the strongest retention buffer."
+                )
+            else:
+                st.info("Driver weights unavailable when dataset has only a single attrition class.")
 
-    with col_side:
-        status_counts = scored_df["RetentionStatus"].value_counts()
-        tot_s = max(1, len(scored_df))
-        funnel_defs = [
-            ("Eligible Priority", "Priority retainable", "Low risk, engaged, stagnant", ACCENT_TEAL),
-            ("Excluded: Low Stagnation", "Skipped: balanced growth", "Active with healthy progression", TEXT_PRIMARY),
-            ("Excluded: High Flight Risk", "Skipped: high exit risk", f"Risk >= {risk_cutoff:.2f}", ALERT_RUST),
-            ("Excluded: Low Engagement", "Skipped: low engagement", "Engagement < 2.0 / 4.0", TEXT_SECONDARY),
-            ("Exited (Attrition=1)", "Already departed", "Historical turnover", TEXT_MUTED),
-        ]
-        funnel_rows = []
-        for raw_key, disp_name, desc, col in funnel_defs:
-            cnt = int(status_counts.get(raw_key, 0))
-            funnel_rows.append(
-                {
-                    "name": disp_name,
-                    "desc": desc,
-                    "value": f"{cnt:,} ({cnt / tot_s * 100:.1f}%)",
-                    "color": col,
-                }
+        with col_side:
+            status_counts = scored_df["RetentionStatus"].value_counts()
+            tot_s = max(1, len(scored_df))
+            funnel_defs = [
+                ("Eligible Priority", "Priority retainable", "Low risk, engaged, stagnant", ACCENT_TEAL),
+                ("Excluded: Low Stagnation", "Skipped: balanced growth", "Active with healthy progression", TEXT_PRIMARY),
+                ("Excluded: High Flight Risk", "Skipped: high exit risk", f"Risk >= {risk_cutoff:.2f}", ALERT_RUST),
+                ("Excluded: Low Engagement", "Skipped: low engagement", "Engagement < 2.0 / 4.0", TEXT_SECONDARY),
+                ("Insufficient evidence", "Review data", "Missing ratings, career details or fitted risk model", TEXT_MUTED),
+                ("Exited (Attrition=1)", "Already departed", "Historical turnover", TEXT_MUTED),
+            ]
+            funnel_rows = []
+            for raw_key, disp_name, desc, col in funnel_defs:
+                cnt = int(status_counts.get(raw_key, 0))
+                funnel_rows.append(
+                    {
+                        "name": disp_name,
+                        "desc": desc,
+                        "value": f"{cnt:,} ({cnt / tot_s * 100:.1f}%)",
+                        "color": col,
+                    }
+                )
+            render_ledger_panel(
+                title="Retention screening breakdown",
+                subtitle=f"Gated across {tot_s:,} total employees",
+                rows=funnel_rows,
             )
-        render_ledger_panel(
-            title="Retention screening breakdown",
-            subtitle=f"Gated across {tot_s:,} total employees",
-            rows=funnel_rows,
-        )
 
     display_pool = elig_df if eligible_only else active_df.sort_values("RetentionOpportunityIndex", ascending=False)
     list_title = (
@@ -1704,7 +1712,7 @@ def render_managerial_page(df: pd.DataFrame, meta: dict[str, Any], total_n: int)
     ds_name = meta["validation"]["dataset_name"]
     render_page_header(
         title="Managerial Insights",
-        subtitle="Examines how manager tenure affects turnover vs promotion progression across teams.",
+        subtitle="Compare manager tenure, turnover and promotion gaps.",
         scope_meta=f"{ds_name} · {len(df):,} of {total_n:,} employees",
     )
 
@@ -1890,7 +1898,14 @@ def main() -> None:
     filtered_df, gap_threshold = apply_sidebar_filters(df)
     render_sidebar_reports(df, meta)
 
-    render_top_workflow_bar(page)
+    with st.expander("Jump to another dashboard"):
+        render_top_workflow_bar(page)
+    if not meta["attrition_model"]["n_splits_used"]:
+        st.warning("Insufficient outcome variation. Risk values show the dataset base rate only. Priority screening is disabled.")
+    missing = int((filtered_df.RetentionStatus == "Insufficient evidence").sum())
+    if missing:
+        st.warning(f"{missing} active records lack valid career, engagement or model evidence and are excluded from priority review.")
+    st.sidebar.caption("Case study · Historical associations only. Review suggested actions with a person. Teams use department and role when manager IDs are unavailable.")
 
     if filtered_df.empty:
         st.warning("No employees match the current sidebar filters. Reset or widen filters to inspect cohorts.")
@@ -1905,7 +1920,7 @@ def main() -> None:
     else:
         render_managerial_page(filtered_df, meta, total_n)
 
-    render_next_step_footer(page)
+
 
 
 if __name__ == "__main__":

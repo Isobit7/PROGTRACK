@@ -53,8 +53,12 @@ def engineer_career_features(df: pd.DataFrame) -> pd.DataFrame:
         for c in ["JobSatisfaction", "EnvironmentSatisfaction", "JobInvolvement", "WorkLifeBalance"]
         if c in feat.columns
     ]
+    feat["EngagementObserved"] = False
     if engagement_cols:
         eng_df = feat[engagement_cols].apply(pd.to_numeric, errors="coerce")
+        if ((eng_df < 1) | (eng_df > 4)).any().any():
+            raise ValueError("Engagement ratings must be between 1 and 4.")
+        feat["EngagementObserved"] = eng_df.notna().sum(axis=1) >= 2
         feat["EngagementAvg"] = eng_df.mean(axis=1).fillna(2.5)
     else:
         feat["EngagementAvg"] = 2.5

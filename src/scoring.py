@@ -109,7 +109,7 @@ def compute_oof_attrition_risk(
     n_splits: int = 5,
     random_state: int = 42,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Compute leak-free OOF Logistic Regression probabilities using available columns."""
+    """Compute OOF Logistic Regression probabilities using available columns."""
     out = df.copy()
     y = out["Attrition"].values
     inlier_mask = ~out["IsExtremeOutlier"].astype(bool).values
@@ -129,6 +129,7 @@ def compute_oof_attrition_risk(
     inlier_y_counts = pd.Series(y[inlier_mask]).value_counts()
     can_fit_cv = (len(inlier_y_counts) == 2) and (int(inlier_y_counts.min()) >= 2)
 
+    out["RiskEstimated"] = bool(can_fit_cv and feature_cols)
     if not can_fit_cv or not feature_cols:
         base_rate = float(y.mean()) if len(y) else 0.0
         out["AttritionRisk"] = np.round(np.full(len(out), base_rate), 4)
@@ -247,13 +248,15 @@ def compute_retention_opportunity_index(
         )
     )
 
-    eligible = active & low_risk & reasonable_engagement & clear_stagnation
+    evidence = out["RiskEstimated"] & out["EngagementObserved"] & out["CareerObserved"]
+    eligible = active & evidence & low_risk & reasonable_engagement & clear_stagnation
     out["RetentionEligible"] = eligible
 
     out["RetentionStatus"] = np.select(
-        [~active, ~low_risk, ~reasonable_engagement, ~clear_stagnation],
+        [~active, ~evidence, ~low_risk, ~reasonable_engagement, ~clear_stagnation],
         [
             "Exited (Attrition=1)",
+            "Insufficient evidence",
             "Excluded: High Flight Risk",
             "Excluded: Low Engagement",
             "Excluded: Low Stagnation",

@@ -36,14 +36,18 @@ export function CareerPathsPage({
     }
   }, [workspace.segments, selectedSegment]);
 
+  const [offset,setOffset] = useState(0);
+  const [failed,setFailed] = useState(false);
+  useEffect(()=>setOffset(0), [filters, selectedSegment, search, refreshKey]);
   useEffect(() => {
     let active = true;
+    setFailed(false);
     fetchEmployees(filters, {
       cluster: selectedSegment,
       search,
       sortBy: "promotionGapScore",
       sortDir: "desc",
-      limit: 60,
+      limit: 10, offset,
     })
       .then((res) => {
         if (!active) return;
@@ -51,12 +55,13 @@ export function CareerPathsPage({
         setTotalMatches(res.total);
       })
       .catch(() => {
+        if(active) setFailed(true);
         if (active) setRoster([]);
       });
     return () => {
       active = false;
     };
-  }, [filters, selectedSegment, search, refreshKey]);
+  }, [filters, selectedSegment, search, refreshKey, offset]);
 
   const kpis = workspace.kpis;
   if (!kpis) {
@@ -147,6 +152,7 @@ export function CareerPathsPage({
       />
 
       {/* 2/3 Primary Segment Turnover Chart + 1/3 Tenured Stayed vs Left Ledger */}
+      <details className="fold analysis"><summary>Compare turnover and career patterns</summary>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <HorizontalBarViz
@@ -171,8 +177,10 @@ export function CareerPathsPage({
           />
         </div>
       </div>
+      </details>
 
       {/* Segment Summary Cards / Table */}
+      <details className="fold"><summary>Segment profiles</summary>
       <div className="ledger-card overflow-hidden">
         <div className="border-b px-5 py-3.5 ledger-hairline">
           <h2 className="text-[15px] font-medium text-[#1F1B16]">Segment profiles summary</h2>
@@ -222,6 +230,7 @@ export function CareerPathsPage({
           </table>
         </div>
       </div>
+      </details>
 
       {/* Segment Employee Directory */}
       <div className="space-y-3">
@@ -231,7 +240,7 @@ export function CareerPathsPage({
               Employee roster {selectedSegment !== "All" ? `· ${selectedSegment}` : ""}
             </h2>
             <p className="text-[12px] text-[#7B7266]">
-              Showing {roster.length} of {totalMatches.toLocaleString()} matching staff · click any row for full dossier
+              {totalMatches.toLocaleString()} matches · Select a row to review an employee
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -258,12 +267,13 @@ export function CareerPathsPage({
           </div>
         </div>
 
-        <EmployeeTable
+        {failed ? <p role="alert">Could not load employees. Try refreshing this page.</p> :
+        <EmployeeTable offset={offset} total={totalMatches} onPage={setOffset}
           items={roster}
           scoreField="promotionGapScore"
           scoreLabel="Gap score"
           onSelectEmployee={onSelectEmployee}
-        />
+        />}
       </div>
     </div>
   );

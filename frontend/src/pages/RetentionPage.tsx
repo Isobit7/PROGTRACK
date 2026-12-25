@@ -31,15 +31,19 @@ export function RetentionPage({
   const [queue, setQueue] = useState<EmployeeItem[]>([]);
   const [totalMatches, setTotalMatches] = useState(0);
 
+  const [offset,setOffset] = useState(0);
+  const [failed,setFailed] = useState(false);
+  useEffect(()=>setOffset(0), [filters, eligibleOnly, search, refreshKey]);
   useEffect(() => {
     let active = true;
+    setFailed(false);
     fetchEmployees(filters, {
       retentionOnly: eligibleOnly,
       activeOnly: !eligibleOnly,
       search,
       sortBy: "opportunityScore",
       sortDir: "desc",
-      limit: 100,
+      limit: 10, offset,
     })
       .then((res) => {
         if (!active) return;
@@ -47,12 +51,13 @@ export function RetentionPage({
         setTotalMatches(res.total);
       })
       .catch(() => {
+        if(active) setFailed(true);
         if (active) setQueue([]);
       });
     return () => {
       active = false;
     };
-  }, [filters, eligibleOnly, search, refreshKey]);
+  }, [filters, eligibleOnly, search, refreshKey, offset]);
 
   const kpis = workspace.kpis;
   if (!kpis) {
@@ -92,10 +97,10 @@ export function RetentionPage({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-4 ledger-hairline">
         <div>
           <h1 className="text-[28px] font-medium tracking-[-0.015em] text-[#1F1B16]">
-            Retention Opportunity Queue
+            Retention reviews
           </h1>
           <p className="mt-1 text-[14px] text-[#5E554A]">
-            Finds current employees with healthy engagement and manageable exit risk who need progression before they disengage
+            Choose an employee to review their suggested next step.
           </p>
         </div>
 
@@ -131,7 +136,7 @@ export function RetentionPage({
                 onChange={(e) => setEligibleOnly(e.target.checked)}
                 className="h-4 w-4 accent-[#0F766E]"
               />
-              Priority retainable only
+              Eligible employees only
             </label>
             <label className="flex items-center gap-2 rounded-[8px] border border-[rgba(31,27,22,0.12)] bg-[#F7F4EE] px-3 py-1.5 text-[12px] text-[#5E554A]">
               <span>Max flight risk</span>
@@ -160,7 +165,7 @@ export function RetentionPage({
             note: `${kpis.departedCount.toLocaleString()} already departed excluded`,
           },
           {
-            label: "Priority retainable pool",
+            label: "Eligible for review",
             value: kpis.eligibleRetentionCount.toLocaleString(),
             note: `${kpis.eligibleShareActivePct.toFixed(1)}% of active staff meet all gates`,
             tone: "accent",
@@ -179,6 +184,7 @@ export function RetentionPage({
       />
 
       {/* 2/3 Factors Pushing Staff Out vs Supporting Retention + 1/3 Screening Breakdown */}
+      <details className="fold analysis"><summary>Screening breakdown and model factors</summary>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
           {workspace.retentionDrivers.length > 0 ? (
@@ -205,16 +211,17 @@ export function RetentionPage({
           />
         </div>
       </div>
+      </details>
 
       {/* Ranked Retention Work Queue */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-[16px] font-medium text-[#1F1B16]">
-              {eligibleOnly ? "Ranked priority retainable candidates" : "All active employees ranked"}
+              {eligibleOnly ? "Priority reviews" : "All active employees ranked"}
             </h2>
             <p className="text-[12px] text-[#7B7266]">
-              {queue.length} of {totalMatches.toLocaleString()} shown · click any employee to open career dossier and schedule action
+              {totalMatches.toLocaleString()} matches · Select a row to review an employee
             </p>
           </div>
           <input
@@ -226,12 +233,13 @@ export function RetentionPage({
           />
         </div>
 
-        <EmployeeTable
+        {failed ? <p role="alert">Could not load employees. Try refreshing this page.</p> :
+        <EmployeeTable offset={offset} total={totalMatches} onPage={setOffset}
           items={queue}
           scoreField="opportunityScore"
           scoreLabel="Opportunity score"
           onSelectEmployee={onSelectEmployee}
-        />
+        />}
       </div>
     </div>
   );

@@ -211,7 +211,7 @@ def generate_figure_bytes(df: pd.DataFrame, meta: dict[str, Any]) -> dict[str, b
     else:
         ax1.text(0.5, 0.5, "Insufficient class balance for LogReg coefficients", ha="center", va="center")
     ax1.set_title("Career Bottleneck Log-Odds in Attrition Model", fontsize=10, fontweight="bold")
-    ax1.set_xlabel("Standardized Coefficient (+ pushes exit, - protects)")
+    ax1.set_xlabel("Coefficient (positive = higher fitted exit odds)")
     ax1.tick_params(axis="y", labelsize=8)
 
     growth_df = meta["manager_stability"]["tenure_growth_summary"]
@@ -328,7 +328,7 @@ def build_research_paper_doc(
         f"The dataset ({dataset_name}) comprises {val['n_rows']:,} deduplicated records across {val['n_raw_columns']} "
         f"source columns. Automated schema validation detected {len(val['missing_expected_columns'])} missing expected columns, "
         f"{len(val['extra_columns'])} extra columns, {val['missing_values_total']} missing cell values, and {val['duplicate_rows']} "
-        f"duplicate rows. Because no ID column existed, {id_note}. Importantly, because the dataset provides only "
+        f"duplicate rows. Identifier handling — {id_note}. Importantly, because the dataset provides only "
         f"cross-sectional tenure snapshots without historical promotion dates or role-transfer logs, promotion frequency "
         f"and role-change speed represent cross-sectional estimates rather than longitudinal event counts."
     )
@@ -401,13 +401,13 @@ def build_research_paper_doc(
         f"2) Career Path Clustering: K-Means clustering was fit on standardized PromotionGapRatio, RoleStagnationIndex, "
         f"TrainingIntensity, ManagerStability, and YearsAtCompany across {out['n_inliers']:,} inliers, strictly excluding "
         f"Attrition, Gender, Age, and MaritalStatus. Candidate values k = {int(k_df['k'].min())}..{int(k_df['k'].max())} were "
-        f"evaluated via Elbow inertia and Silhouette scores and validated against Ward Hierarchical clustering via ARI."
+        f"compared using inertia and silhouette. The highest silhouette among k ≥ 3 is selected when feasible. Adjusted Rand measures agreement with Ward clustering."
     )
     doc.add_paragraph(
         f"3) Promotion Gap Score & OOF Attrition Filter: The Promotion Gap Score (0–100) weights PromotionGapRatio (40%), "
         f"RoleStagnationIndex (25%), Training Deficit (15%), and Cluster Stagnation Weight (20%), categorizing staff "
         f"as Low (<35), Medium (35–{meta['promotion_gap']['high_threshold']-1:.0f}), or High (>={meta['promotion_gap']['high_threshold']:.0f}). "
-        f"Separately, {lr['n_splits_used']}-fold Stratified Out-of-Fold Logistic Regression generates leak-free AttritionRisk scores used strictly as a filter."
+        f"Separately, {lr['n_splits_used']}-fold Stratified Out-of-Fold Logistic Regression generates AttritionRisk scores used strictly as a filter."
     )
     doc.add_paragraph(
         f"4) Retention Opportunity Index (0–100) & Action Rules: Active employees (Attrition = 0) with low predicted "
@@ -479,7 +479,7 @@ def build_research_paper_doc(
         f"{ten_prom['ActiveMean']:.3f} and TrainingNeedScore {ten_trn['LeaverMean']:.1f} vs {ten_trn['ActiveMean']:.1f}. "
         f"The Retention Screening Funnel separated {roi['eligible_employees']} Eligible Priority employees from "
         f"{st_counts.get('Excluded: Low Stagnation', 0)} low-stagnation, {st_counts.get('Excluded: High Flight Risk', 0)} "
-        f"high flight-risk, {st_counts.get('Excluded: Low Engagement', 0)} low-engagement, and {st_counts.get('Exited (Attrition=1)', 0)} exited staff."
+        f"high flight-risk, {st_counts.get('Insufficient evidence', 0)} with insufficient evidence, {st_counts.get('Excluded: Low Engagement', 0)} low-engagement, and {st_counts.get('Exited (Attrition=1)', 0)} exited staff."
     )
 
     team_rows = []
@@ -524,7 +524,7 @@ def build_research_paper_doc(
 
     insights = [
         ("Segmented Attrition Contrast:", f"{top_cl['ClusterName']} shows the highest attrition ({top_cl['Attrition']*100:.1f}%, PromGap {top_cl['PromotionGapRatio']:.3f}, MgrStab {top_cl['ManagerStability']:.3f}), compared to {bot_cl['Attrition']*100:.1f}% in {bot_cl['ClusterName']}."),
-        ("Manager Continuity Dynamics:", f"Employees with Low manager continuity (<0.25) experience {low_t} attrition versus {mod_t} for Moderate (0.25–0.65) and {high_t} for High (>0.65), with ManagerStability correlating positively with role stagnation (Spearman r = {corrs['manager_stability_vs_role_stagnation_r']:.3f}) and promotion lag (r = {corrs['manager_stability_vs_promotion_gap_r']:.3f})."),
+        ("Manager Continuity Dynamics:", f"Employees with Low manager continuity (<0.25) experience {low_t} attrition versus {mod_t} for Moderate (0.25–0.65) and {high_t} for High (>0.65), with ManagerStability correlated with role stagnation (Spearman r = {corrs['manager_stability_vs_role_stagnation_r']:.3f}) and promotion lag (r = {corrs['manager_stability_vs_promotion_gap_r']:.3f})."),
         ("Role-Level Stagnation Hotspots:", f"{top_role['JobRole']} records the highest attrition ({top_role['Attrition']*100:.1f}%), while {top_gap_role['JobRole']} exhibits the highest High Promotion Gap share ({top_gap_role['HighGap']*100:.1f}%, RoleStagnationIndex {top_gap_role['RoleStag']:.3f})."),
         ("Proactive Retention Pool:", f"Across {roi['active_employees']:,} active employees, {roi['eligible_employees']} ({roi['eligible_employees']/max(1, roi['active_employees'])*100:.1f}%) are engaged, low-flight-risk, yet clearly career-stalled (mean ROI {roi['mean_roi_eligible']:.2f}/100)."),
     ]
@@ -551,7 +551,7 @@ def build_research_paper_doc(
     # 8. Limitations
     doc.add_heading("8. Limitations", level=1)
     lims = [
-        "Cross-Sectional Tenure Estimates: Because the dataset lacks a historical promotion log or role-transfer timestamps, promotion frequency and role-change speed are cross-sectional estimates derived from current tenure ratios.",
+        "Case-study provenance is unverified. Scores describe historical associations, with no prospective validation. Cross-Sectional Tenure Estimates: Because the dataset lacks a historical promotion log or role-transfer timestamps, promotion frequency and role-change speed are cross-sectional estimates derived from current tenure ratios.",
         f"Team Definition Scope: Current team groupings rely on {mgr['team_definition']}.",
         f"Observational Scope & Base Rate: Cross-sectional relationships cannot prove strict causality; with a {val['attrition_rate']*100:.2f}% attrition base rate, OOF Logistic Regression at cutoff 0.50 yields Precision = {lr['precision_all']:.4f} and Recall = {lr['recall_all']:.4f}.",
     ]
@@ -562,7 +562,7 @@ def build_research_paper_doc(
     doc.add_heading("9. Conclusion", level=1)
     doc.add_paragraph(
         f"By integrating interpretable progression ratios, validated K-Means career clustering (k = {cl['chosen_k']}, "
-        f"ARI = {cl['ari_vs_hierarchical']:.4f}), and leak-free out-of-fold risk filtering (ROC-AUC = {lr['roc_auc_all']:.4f}), "
+        f"ARI = {cl['ari_vs_hierarchical']:.4f}), and out-of-fold risk filtering (ROC-AUC = {lr['roc_auc_all']:.4f}), "
         f"PROGTRACK bridges predictive modeling and actionable talent management—enabling HR leaders on {dataset_name} "
         f"to engage {roi['eligible_employees']} retainable, career-stalled contributors proactively."
     )
@@ -687,7 +687,7 @@ def build_executive_summary_doc(
 
     add_sec_title("4. Proactive Retention Opportunity & Targeted Interventions")
     doc.add_paragraph(
-        f"Using a validated flight-risk screen ({lr['n_splits_used']}-fold Logistic Regression, ROC-AUC = {lr['roc_auc_all']:.3f}) "
+        f"Using a historical attrition screen ({lr['n_splits_used']}-fold Logistic Regression, ROC-AUC = {lr['roc_auc_all']:.3f}) "
         f"strictly as a filter, we isolated {roi['eligible_employees']} active employees ({roi['eligible_employees']/max(1, roi['active_employees'])*100:.1f}% "
         f"of active staff) who are reasonably engaged (>={roi['min_engagement']:.1f}/4.0) and low-risk (<{roi['risk_cutoff']*100:.0f}% predicted probability) "
         f"yet clearly career-stalled (mean Retention Opportunity Index = {roi['mean_roi_eligible']:.1f}/100)."
@@ -716,8 +716,8 @@ def build_executive_summary_doc(
     add_sec_title("5. Transparency, Data Scope & Next Steps for Stakeholders")
     id_phrase = "1-based row numbers serve as identifiers" if val["employee_id_created_from_row"] else "source EmployeeIDs identify records"
     doc.add_paragraph(
-        f"Three data constraints should be noted for governance review. First, {id_phrase}; second, teams are grouped by "
-        f"{mgr['team_definition']}. Third, because no historical promotion log exists, promotion frequency and role-change "
+        f"Case-study data provenance is unverified. Scores describe historical associations and cannot predict a specific future exit. Here, {id_phrase}. Teams are grouped by "
+        f"{mgr['team_definition']}. Because no historical promotion log exists, promotion frequency and role-change "
         f"speed are cross-sectional estimates derived from tenure ratios. Pairing structured promotion audits, lateral "
         f"rotations, and early manager check-ins provides an auditable blueprint for improving workforce retention."
     )

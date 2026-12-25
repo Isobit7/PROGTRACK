@@ -149,6 +149,8 @@ class _PipelineRegistry:
                 self.cache[cache_id] = run_full_pipeline(csv_source=path, dataset_name=target)
             return self.cache[cache_id][0], self.cache[cache_id][1], target
 
+        if dataset_key is not None:
+            raise HTTPException(status_code=404, detail="Dataset unavailable. Upload it again or select a local CSV.")
         if DEFAULT_DATA_PATH.exists():
             fallback = DEFAULT_DATA_PATH.stem
             stat = DEFAULT_DATA_PATH.stat()
@@ -161,6 +163,8 @@ class _PipelineRegistry:
 
     def register_upload(self, filename: str, raw_bytes: bytes) -> tuple[pd.DataFrame, dict[str, Any], str]:
         stem = filename.rsplit(".", 1)[0].strip() or "Uploaded_Workforce"
+        if stem in self._local_map() or (stem in self.uploaded and self.uploaded[stem][0] != raw_bytes):
+            raise ValueError("Dataset name already in use. Choose a different filename.")
         buf = io.BytesIO(raw_bytes)
         buf.name = filename
         df_out, meta_out = run_full_pipeline(csv_source=buf, dataset_name=stem)
@@ -328,8 +332,8 @@ async def _lifespan(_app: FastAPI):
 app = FastAPI(title="PROGTRACK API", version="2.0.0", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -361,7 +365,9 @@ def select_dataset(dataset: str = Query(...)) -> dict[str, Any]:
 
 @app.post("/api/datasets/upload")
 async def upload_dataset(file: UploadFile = File(...)) -> dict[str, Any]:
-    raw_bytes = await file.read()
+    raw_bytes = await file.read(10_485_761)
+    if len(raw_bytes) > 10_485_760:
+        raise HTTPException(status_code=413, detail="CSV exceeds 10 MiB.")
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Uploaded CSV file is empty.")
     try:
@@ -591,6 +597,7 @@ def get_workspace(
         ("Excluded: Low Stagnation", "Balanced growth", "Active with healthy progression", "neutral"),
         ("Excluded: High Flight Risk", "High exit risk", f"Risk >= {int(risk_cutoff*100)}%", "alert"),
         ("Excluded: Low Engagement", "Low engagement", "Engagement < 2.0 / 4.0", "muted"),
+        ("Insufficient evidence", "Review data", "Missing ratings, career details or fitted risk model", "muted"),
         ("Exited (Attrition=1)", "Already departed", "Historical departures", "muted"),
     ]
     retention_funnel = [
@@ -996,7 +1003,9 @@ def serve_spa(full_path: str) -> Response:
                 "message": "Frontend build not found yet. Run npm run build inside frontend/ or run Vite dev server.",
             },
         )
-    candidate = FRONTEND_DIST_DIR / full_path
+    candidate = (FRONTEND_DIST_DIR / full_path).resolve()
+    if not candidate.is_relative_to(FRONTEND_DIST_DIR.resolve()):
+        raise HTTPException(status_code=404, detail="File not found.")
     if full_path and candidate.exists() and candidate.is_file():
         guessed, _ = mimetypes.guess_type(str(candidate))
         return FileResponse(str(candidate), media_type=guessed)

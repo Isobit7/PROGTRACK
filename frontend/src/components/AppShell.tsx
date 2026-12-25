@@ -17,10 +17,10 @@ import type { FilterState, RoleScope, SavedView } from "../types";
 
 const PRIMARY_NAV = [
   { to: "/", label: "Overview", icon: LayoutDashboard },
-  { to: "/career-paths", label: "Career Paths", icon: TrendingUp },
-  { to: "/promotion-gaps", label: "Promotion Gaps", icon: Clock },
-  { to: "/retention", label: "Retention Queue", icon: ShieldCheck },
-  { to: "/teams", label: "Managers & Teams", icon: Users },
+  { to: "/career-paths", label: "Career paths", icon: TrendingUp },
+  { to: "/promotion-gaps", label: "Promotion gaps", icon: Clock },
+  { to: "/retention", label: "Review queue", icon: ShieldCheck },
+  { to: "/teams", label: "Managers & teams", icon: Users },
 ];
 
 export function AppShell({
@@ -70,7 +70,7 @@ export function AppShell({
     return () => document.removeEventListener("mousedown", onOutside);
   }, [viewsOpen]);
 
-  const currentNav = [...PRIMARY_NAV, { to: "/settings", label: "Methodology & Data", icon: Sliders }].find(
+  const currentNav = [...PRIMARY_NAV, { to: "/settings", label: "Data & reports", icon: Sliders }].find(
     (item) => item.to === location.pathname,
   );
 
@@ -81,12 +81,23 @@ export function AppShell({
     setNewViewName("");
   }
 
+  useEffect(()=>{
+    window.scrollTo(0,0)
+    if(window.innerWidth<960) setCollapsed(true)
+    setViewsOpen(false)
+  },[location.pathname])
+  useEffect(()=>{
+    const close=(e:KeyboardEvent)=>{if(e.key==="Escape"){setViewsOpen(false);if(window.innerWidth<960)setCollapsed(true)}}
+    window.addEventListener("keydown",close)
+    return ()=>window.removeEventListener("keydown",close)
+  },[])
   return (
     <div className="flex min-h-screen bg-[#F7F4EE] text-[#1F1B16]">
       {/* Quiet Collapsible Left Rail */}
-      <aside
-        className={`ui-transition sticky top-0 flex h-screen shrink-0 flex-col justify-between border-r bg-[#FDFBF7] ledger-hairline ${
-          collapsed ? "w-[68px]" : "w-[244px]"
+      {!collapsed && <button className="veil" aria-label="Close menu" onClick={()=>setCollapsed(true)}/>}
+      <aside data-closed={collapsed}
+        className={`rail ui-transition sticky top-0 flex h-screen shrink-0 flex-col justify-between border-r bg-[#FDFBF7] ledger-hairline ${
+          collapsed ? "w-[68px]" : "w-[224px]"
         }`}
       >
         <div className="px-3 py-5">
@@ -100,8 +111,8 @@ export function AppShell({
               </svg>
               {!collapsed ? (
                 <div className="min-w-0">
-                  <div className="text-[15px] font-semibold tracking-tight text-[#1F1B16]">PROGTRACK</div>
-                  <div className="truncate text-[11px] text-[#7B7266]">Workforce Retention</div>
+                  <div className="text-[15px] font-semibold tracking-tight text-[#1F1B16]">ProgTrack</div>
+                  <div className="truncate text-[11px] text-[#7B7266]">People analytics</div>
                 </div>
               ) : null}
             </div>
@@ -124,7 +135,7 @@ export function AppShell({
               const Icon = item.icon;
               return (
                 <NavLink
-                  key={item.to}
+                  key={item.to} aria-label={item.label} title={item.label}
                   to={item.to}
                   end={item.to === "/"}
                   className={({ isActive }) =>
@@ -155,7 +166,7 @@ export function AppShell({
                   onChangeFilters({
                     roleScope: nextScope,
                     departmentLead: nextScope === "department_lead" ? departments[0] || "" : "",
-                    department: "All",
+                    department: "All", jobRole:"All",
                   });
                 }}
                 className="h-8 w-full rounded-[6px] border border-[rgba(31,27,22,0.14)] bg-[#FDFBF7] px-2 text-[12px] text-[#1F1B16] outline-none focus:border-[#0F766E]"
@@ -168,7 +179,7 @@ export function AppShell({
                 <select
                   aria-label="Department Lead Scope"
                   value={filters.departmentLead || departments[0]}
-                  onChange={(e) => onChangeFilters({ departmentLead: e.target.value })}
+                  onChange={(e) => onChangeFilters({ departmentLead: e.target.value, jobRole:"All" })}
                   className="h-8 w-full rounded-[6px] border border-[rgba(31,27,22,0.14)] bg-[#FDFBF7] px-2 text-[12px] text-[#1F1B16] outline-none focus:border-[#0F766E]"
                 >
                   {departments.map((d) => (
@@ -182,7 +193,7 @@ export function AppShell({
           ) : null}
 
           <NavLink
-            to="/settings"
+            to="/settings" aria-label="Data and reports"
             className={({ isActive }) =>
               `ui-transition flex h-9 items-center gap-2.5 rounded-[8px] px-2.5 text-[13px] font-medium ${
                 isActive
@@ -192,7 +203,7 @@ export function AppShell({
             }
           >
             <Sliders className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-            {!collapsed ? <span className="truncate">Methodology & Data</span> : null}
+            {!collapsed ? <span className="truncate">Data & reports</span> : null}
           </NavLink>
         </div>
       </aside>
@@ -201,10 +212,11 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-[#F7F4EE]/95 px-6 backdrop-blur-sm ledger-hairline lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="text-[14px] font-medium text-[#1F1B16]">
+            <button className="mobileMenu" aria-label="Open menu" onClick={()=>setCollapsed(false)}><PanelLeftOpen size={21}/></button>
+            <span className="desktopTitle text-[14px] font-medium text-[#1F1B16]">
               {currentNav?.label || "PROGTRACK"}
             </span>
-            <span className="text-[rgba(31,27,22,0.22)]">/</span>
+            <span className="desktopTitle text-[rgba(31,27,22,0.22)]">/</span>
             <span className="font-mono-tabular truncate text-[12px] text-[#7B7266]">
               {activeDataset} · {filteredCount.toLocaleString()} of {totalEmployees.toLocaleString()}
             </span>
@@ -215,11 +227,11 @@ export function AppShell({
             <div className="relative" ref={viewsMenuRef}>
               <button
                 type="button"
-                onClick={() => setViewsOpen((v) => !v)}
+                aria-label="Saved views" onClick={() => setViewsOpen((v) => !v)}
                 className="ui-transition inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[rgba(31,27,22,0.14)] bg-[#FDFBF7] px-3 text-[12px] font-medium text-[#5E554A] hover:bg-[#EFE9DF] hover:text-[#1F1B16]"
               >
                 <Bookmark className="h-3.5 w-3.5" strokeWidth={1.5} />
-                Saved views ({savedViews.length})
+                <span>Saved views ({savedViews.length})</span>
               </button>
 
               {viewsOpen ? (
@@ -280,7 +292,7 @@ export function AppShell({
             {/* Universal Ctrl+K Search Trigger */}
             <button
               type="button"
-              onClick={onOpenCommandPalette}
+              aria-label="Search" onClick={onOpenCommandPalette}
               className="ui-transition inline-flex h-8 items-center gap-2 rounded-[8px] border border-[rgba(31,27,22,0.14)] bg-[#FDFBF7] px-3 text-[12px] text-[#5E554A] hover:bg-[#EFE9DF] hover:text-[#1F1B16]"
             >
               <Search className="h-3.5 w-3.5" strokeWidth={1.5} />

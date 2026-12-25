@@ -50,6 +50,8 @@ def evaluate_k_range(
     X_fit = scaler.fit_transform(df.loc[inlier_mask, CLUSTERING_FEATURES])
 
     n_distinct = int(np.unique(np.round(X_fit, 6), axis=0).shape[0])
+    if len(X_fit) < 3 or n_distinct < 2:
+        raise ValueError("Clustering needs at least three rows and two distinct career profiles.")
     safe_k_max = min(k_max, max(2, min(n_distinct, max(2, len(X_fit) - 1))))
     safe_k_min = min(k_min, safe_k_max)
 

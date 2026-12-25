@@ -35,8 +35,12 @@ export function PromotionGapsPage({
   const effectiveGapLevel =
     actionFilter !== "All" || statusFilter !== "All" || search.trim() !== "" ? "All" : tierScope;
 
+  const [offset,setOffset] = useState(0);
+  const [failed,setFailed] = useState(false);
+  useEffect(()=>setOffset(0), [filters, actionFilter, statusFilter, effectiveGapLevel, search, refreshKey]);
   useEffect(() => {
     let active = true;
+    setFailed(false);
     fetchEmployees(filters, {
       action: actionFilter,
       workflowStatus: statusFilter,
@@ -44,7 +48,7 @@ export function PromotionGapsPage({
       gapLevel: effectiveGapLevel,
       sortBy: "promotionGapScore",
       sortDir: "desc",
-      limit: 80,
+      limit: 10, offset,
     })
       .then((res) => {
         if (!active) return;
@@ -52,12 +56,13 @@ export function PromotionGapsPage({
         setTotalMatches(res.total);
       })
       .catch(() => {
+        if(active) setFailed(true);
         if (active) setQueue([]);
       });
     return () => {
       active = false;
     };
-  }, [filters, actionFilter, statusFilter, effectiveGapLevel, search, refreshKey]);
+  }, [filters, actionFilter, statusFilter, effectiveGapLevel, search, refreshKey, offset]);
 
   const kpis = workspace.kpis;
   if (!kpis) {
@@ -149,6 +154,7 @@ export function PromotionGapsPage({
       />
 
       {/* 2/3 Role Chart + 1/3 Actions Ledger */}
+      <details className="fold analysis"><summary>Compare roles and suggested actions</summary>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <HorizontalBarViz
@@ -175,8 +181,10 @@ export function PromotionGapsPage({
           />
         </div>
       </div>
+      </details>
 
       {/* Role Stagnation Table */}
+      <details className="fold"><summary>Role-level details</summary>
       <div className="ledger-card overflow-hidden">
         <div className="border-b px-5 py-3.5 ledger-hairline">
           <h2 className="text-[15px] font-medium text-[#1F1B16]">Role-level stagnation summary</h2>
@@ -220,6 +228,7 @@ export function PromotionGapsPage({
           </table>
         </div>
       </div>
+      </details>
 
       {/* High-Gap Employee Work Queue */}
       <div className="space-y-3">
@@ -231,7 +240,7 @@ export function PromotionGapsPage({
                 : "Filtered employee work queue"}
             </h2>
             <p className="text-[12px] text-[#7B7266]">
-              {queue.length} of {totalMatches.toLocaleString()} records shown · click a row to log review status
+              {totalMatches.toLocaleString()} matches · Select a row to review an employee
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -280,12 +289,13 @@ export function PromotionGapsPage({
           </div>
         </div>
 
-        <EmployeeTable
+        {failed ? <p role="alert">Could not load employees. Try refreshing this page.</p> :
+        <EmployeeTable offset={offset} total={totalMatches} onPage={setOffset}
           items={queue}
           scoreField="promotionGapScore"
           scoreLabel="Gap score"
           onSelectEmployee={onSelectEmployee}
-        />
+        />}
       </div>
     </div>
   );

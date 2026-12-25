@@ -1,7 +1,30 @@
+## Start here
+
+Extract the whole folder. On Windows with Python 3.12 installed, double-click START.bat and allow the initial dependency download. Keep the terminal open. START.bat opens the redesigned React dashboard at the local URL printed in the terminal. For the Streamlit internship dashboard, open START_STREAMLIT.bat (port 8501). Use Ctrl+C to stop. The included reports are ready to read.
+
+For manual setup, run these in a fresh Python 3.12 environment from the project root.
+
+    python -m pip install -r requirements.txt
+    python launch.py
+
+For Streamlit use
+
+    python -m streamlit run app.py --server.address 127.0.0.1
+
+Manual React server, tests and report regeneration each use a separate command.
+
+    python -m uvicorn backend.server:app --host 127.0.0.1 --port 8000
+    python -m pytest -q
+    python -m src.reporting
+
+For a source-only checkout build the frontend first with npm ci followed by npm run build inside frontend. Keep this demo local. Read AUDIT.md before using any other data.
+
 # PROGTRACK: Career Progression & Promotion Gap Analysis for Retention Optimization
 
-**Organization Focus:** Palo Alto Networks (`N = 1,470` employees, `31` features)  
-**Goal:** Move beyond reactive attrition prediction by explaining which structural career bottlenecks—promotion gaps, role stagnation, low training intensity, and weak manager continuity—drive departures, and identifying engaged, low-risk current employees to retain proactively before they disengage.
+See [AUDIT.md](AUDIT.md) for evidence and limitations.
+
+**Case study:** Palo Alto Networks (`N = 1,470` employees, `31` features)  
+**Goal:** Move beyond reactive attrition prediction by explaining which structural career bottlenecks—promotion gaps, role stagnation, low training intensity, and weak manager continuity—are associated with departures, and identifying engaged, low-risk current employees to retain proactively before they disengage.
 
 ---
 
@@ -41,7 +64,7 @@ PROGTRACK/
 ├── render.yaml            # Render.com one-click web service blueprint
 ├── vercel.json            # SPA routing rewrites
 ├── start_app.ps1          # One-command Windows production launcher
-├── app.py                 # Streamlit fallback dashboard for Community Cloud submission parity
+├── app.py                 # Streamlit internship dashboard for Community Cloud submission parity
 ├── requirements.txt
 └── README.md
 ```
@@ -68,56 +91,13 @@ PROGTRACK/
    - `ManagerStability = YearsWithCurrManager / max(YearsAtCompany, 1)` (mean `0.559`)
 2. **Career Path Clustering (`src/clustering.py`):**
    - Trained on the 4 progression ratios + `YearsAtCompany` (explicitly excluding `Attrition`, `Gender`, `Age`, and `MaritalStatus`).
-   - Selected **`k = 4`** via Elbow inflection + non-trivial Silhouette peak (**`0.3649`**), validated against Ward Hierarchical clustering (**`ARI = 0.8456`**):
+   - Selected **`k = 4`** by highest silhouette for k ≥ 3 (**`0.3649`**), validated against Ward Hierarchical clustering (**`ARI = 0.8456`**):
      - `Early-Tenure Explorers` (`200`, `13.6%`) — `0.82` yrs at company, `0.010` manager stability, **`35.5%` attrition**
      - `Promotion-Stalled Stagnation` (`292`, `19.9%`) — `4.49` yrs since last promotion (`PromotionGapRatio = 0.845`), **`18.2%` attrition**
      - `Steady Contributors` (`750`, `51.0%`) — `0.63` yrs since last promotion (`PromotionGapRatio = 0.116`), **`12.1%` attrition**
      - `Long-Tenure Senior Veterans` (`228`, `15.5%`, includes all `27` scored outliers) — `18.39` yrs at company, **`9.6%` attrition**
 3. **Scoring & Risk Filtering (`src/scoring.py`):**
    - **Promotion Gap Score (`0–100`):** Combines `PromotionGapRatio` (40%), `RoleStagnationIndex` (25%), training deficit (15%), and cluster stagnation weight (20%). Default thresholds (`Low < 35`, `Medium 35–64.99`, `High >= 65`) classify `610` Low, `558` Medium, and `302` High employees.
-   - **OOF Logistic Regression (Filter Only):** 5-fold stratified out-of-fold evaluation achieved **`ROC-AUC = 0.8338`** (`0.8442` inliers), **`Precision = 0.7203`**, **`Recall = 0.4346`** (cutoff `0.50`), confirming `YearsSinceLastPromotion` (`+0.586`) pushes exit risk upward while `TrainingTimesLastYear` (`-0.376`) and `ManagerStability` (`-0.219`) protect against exits.
+   - **OOF Logistic Regression (Filter Only):** 5-fold stratified out-of-fold evaluation achieved **`ROC-AUC = 0.8338`** (`0.8442` inliers), **`Precision = 0.7203`**, **`Recall = 0.4346`** (cutoff `0.50`), with associations suggesting `YearsSinceLastPromotion` (`+0.586`) has a positive coefficient while `TrainingTimesLastYear` (`-0.376`) and `ManagerStability` (`-0.219`) have negative coefficients.
    - **Retention Opportunity Index (`0–100`):** Identifies **`386` Eligible Priority** active employees (`Attrition = 0`, `AttritionRisk < 0.35`, `EngagementAvg >= 2.0/4.0`, clear stagnation floor dynamically linked to the dashboard slider), separating them cleanly from `731` low-stagnation, `98` high-risk, `18` low-engagement, and `237` exited employees (mean eligible ROI **`73.06`**).
    - **Rule-Based Actions & Rationales (All / Eligible):** `Promotion Review` (`341` / `245`), `Role Rotation` (`429` / `105`), `Manager Check-in` (`222` / `4`), `Training` (`67` / `32`), `Maintain Current Path` (`411` / `0`), each paired with a plain-English `ActionRationale`.
-
----
-
-## Run Locally
-
-### Production Web App (React + FastAPI + SQLite — Recommended)
-
-```powershell
-# 1. Build the production React bundle once
-cd S:\PROGTRACK\frontend
-npm install
-npm run build
-
-# 2. Launch the unified FastAPI + React Web App on http://127.0.0.1:8000
-cd S:\PROGTRACK
-conda activate ml
-uvicorn backend.server:app --host 127.0.0.1 --port 8000
-# Or simply: .\start_app.ps1
-```
-
-### Verification Tests & Streamlit Parity Mode
-
-```powershell
-# Verify all backend, ML model, FastAPI/SQLite API, and Streamlit tests
-cd S:\PROGTRACK
-conda activate ml
-pytest -v
-
-# Regenerate Word reports (.docx) and charts from live outputs
-python -m src.reporting
-
-# Optional: Launch the Streamlit fallback interface
-streamlit run app.py
-```
-
----
-
-## Publish & Deploy Anywhere
-
-- **Docker / Render / Railway / Fly.io (Recommended):** Ready out of the box via [`Dockerfile`](Dockerfile) and [`render.yaml`](render.yaml). Connect `Isobit7/PROGTRACK` in Render (`New + -> Blueprint`) and it automatically builds the React SPA and serves the full application cleanly on port `8000`.
-- **Streamlit Community Cloud (Academic Submission Parity):**
-  1. Sign in to [share.streamlit.io](https://share.streamlit.io) with GitHub and click **New app**.
-  2. Enter `https://github.com/Isobit7/PROGTRACK/blob/main/app.py` (branch `main`, file `app.py`) and click **Deploy**.

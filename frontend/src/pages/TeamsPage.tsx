@@ -26,26 +26,35 @@ export function TeamsPage({
   onSelectEmployee: (id: string) => void;
 }) {
   const [selectedTeam, setSelectedTeam] = useState<string>("All");
+  useEffect(()=>{
+    if(selectedTeam!=="All" && !workspace.teams.some(t=>t.team===selectedTeam)) setSelectedTeam("All")
+  },[selectedTeam,workspace.teams])
+  const [totalMatches,setTotalMatches]=useState(0);
   const [teamRoster, setTeamRoster] = useState<EmployeeItem[]>([]);
 
+  const [offset,setOffset] = useState(0);
+  const [failed,setFailed] = useState(false);
+  useEffect(()=>setOffset(0), [filters, selectedTeam, refreshKey]);
   useEffect(() => {
     let active = true;
+    setFailed(false);
     fetchEmployees(filters, {
       team: selectedTeam,
       sortBy: "promotionGapScore",
       sortDir: "desc",
-      limit: 50,
+      limit: 10, offset,
     })
       .then((res) => {
-        if (active) setTeamRoster(res.items);
+        if (active) {setTeamRoster(res.items); setTotalMatches(res.total)}
       })
       .catch(() => {
+        if(active) setFailed(true);
         if (active) setTeamRoster([]);
       });
     return () => {
       active = false;
     };
-  }, [filters, selectedTeam, refreshKey]);
+  }, [filters, selectedTeam, refreshKey, offset]);
 
   const kpis = workspace.kpis;
   if (!kpis) {
@@ -125,6 +134,7 @@ export function TeamsPage({
       />
 
       {/* 2/3 Grouped Tenure Percentage Chart + 1/3 Manager Signals Ledger */}
+      <details className="fold analysis"><summary>Manager continuity and team signals</summary>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <TenureComparisonChart
@@ -144,6 +154,7 @@ export function TeamsPage({
           />
         </div>
       </div>
+      </details>
 
       {/* Interactive Team Bubble Map */}
       <TeamScatterViz
@@ -152,7 +163,7 @@ export function TeamsPage({
         onSelectTeam={setSelectedTeam}
       />
 
-      {/* Team Summary Table */}
+      <details className="fold"><summary>Compare team statistics</summary>
       <div className="ledger-card overflow-hidden">
         <div className="flex items-center justify-between border-b px-5 py-3.5 ledger-hairline">
           <h2 className="text-[15px] font-medium text-[#1F1B16]">Team breakdown</h2>
@@ -212,22 +223,29 @@ export function TeamsPage({
         </div>
       </div>
 
-      {/* Team Employee Roster */}
+      </details>
+      <label className="flex flex-wrap gap-3 items-center text-sm">Team
+        <select aria-label="Choose team" className="ledger-card p-2" value={selectedTeam} onChange={e=>setSelectedTeam(e.target.value)}>
+          <option value="All">All teams</option>
+          {workspace.teams.map(t=><option key={t.team}>{t.team}</option>)}
+        </select>
+      </label>
       <div className="space-y-3">
         <div>
           <h2 className="text-[16px] font-medium text-[#1F1B16]">
             Team employees {selectedTeam !== "All" ? `· ${selectedTeam}` : ""}
           </h2>
           <p className="text-[12px] text-[#7B7266]">
-            Click any team row or chart bubble above to scope this roster · click an employee for dossier
+            Select a team above or open an employee profile.
           </p>
         </div>
-        <EmployeeTable
+        {failed ? <p role="alert">Could not load employees. Try refreshing this page.</p> :
+        <EmployeeTable offset={offset} total={totalMatches} onPage={setOffset}
           items={teamRoster}
           scoreField="promotionGapScore"
           scoreLabel="Gap score"
           onSelectEmployee={onSelectEmployee}
-        />
+        />}
       </div>
     </div>
   );
